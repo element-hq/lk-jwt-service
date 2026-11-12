@@ -122,10 +122,11 @@ to reach your homeserver on an internal network, e.g. `example.com=http://synaps
 
 ### `LIVEKIT_REDIS_URL`
 
-Redis URL, e.g. `redis://redis:6379`, to retain delegated leave events across
-restarts. Without this setting, delegated events are stored in memory only,
-and lost when the service restarts. If not included in the URL, the password
-can be set with `LIVEKIT_REDIS_PASSWORD`.
+Redis URL, e.g. `redis://redis:6379`, or `rediss://...` for TLS, to retain
+delegated leave events across restarts. Without this setting, delegated events
+are stored in memory only, and lost when the service restarts. If not included
+in the URL, the password can be set with `LIVEKIT_REDIS_PASSWORD`. With
+`rediss://`, the server certificate is verified against the system trust store.
 
 ## Optional settings
 
