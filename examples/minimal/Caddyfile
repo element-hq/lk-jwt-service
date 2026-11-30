@@ -1,0 +1,33 @@
+# Caddy obtains TLS certificates for both domains automatically.
+
+{$MATRIX_DOMAIN} {
+	# Synapse: Client-Server and Server-Server API. Requests to
+	# /_matrix/*/rtc/livekit/* are passed on to lk-jwt-service by Synapse.
+	reverse_proxy /_matrix/* synapse:8008
+	reverse_proxy /_synapse/client/* synapse:8008
+
+	# Federation on port 443 instead of 8448.
+	handle /.well-known/matrix/server {
+		header Content-Type application/json
+		respond `{"m.server": "{$MATRIX_DOMAIN}:443"}`
+	}
+
+	handle /.well-known/matrix/client {
+		header Content-Type application/json
+		header Access-Control-Allow-Origin *
+		respond `{"m.homeserver": {"base_url": "https://{$MATRIX_DOMAIN}"}}`
+	}
+}
+
+{$RTC_DOMAIN} {
+	# Older clients only: they call lk-jwt-service directly via the
+	# livekit_service_url transport. Remove once you no longer support them.
+	handle_path /livekit/jwt/* {
+		reverse_proxy lk-jwt-service:8080
+	}
+
+	# LiveKit signalling (WebSocket).
+	handle {
+		reverse_proxy livekit:7880
+	}
+}

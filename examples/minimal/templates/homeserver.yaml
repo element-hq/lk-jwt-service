@@ -1,0 +1,70 @@
+# Minimal Synapse configuration for MatrixRTC with lk-jwt-service.
+#
+# This is a demo setup: it uses SQLite and has registration disabled. For
+# production, use PostgreSQL and review the Synapse documentation:
+# https://element-hq.github.io/synapse/latest/usage/configuration/config_documentation.html
+
+server_name: "matrix.example.com"
+public_baseurl: "https://matrix.example.com/"
+report_stats: false
+
+# Lets you create users with register_new_matrix_user. Filled in by setup.sh.
+registration_shared_secret: "@REGISTRATION_SECRET@"
+
+pid_file: /data/homeserver.pid
+signing_key_path: /data/signing.key
+media_store_path: /data/media_store
+database:
+  name: sqlite3
+  args:
+    database: /data/homeserver.db
+
+listeners:
+  - port: 8008
+    type: http
+    tls: false
+    x_forwarded: true
+    bind_addresses: ["0.0.0.0"]
+    resources:
+      - names: [client, federation, openid]
+        compress: false
+
+# --- lk-jwt-service --------------------------------------------------------
+
+app_service_config_files:
+  - /run/secrets/lk_jwt_service_registration
+
+experimental_features:
+  # MSC4502: lets lk-jwt-service check room memberships.
+  msc4502_enabled: true
+  # MSC4512: lets Synapse proxy the /rtc/livekit endpoints to lk-jwt-service.
+  msc4512_enabled: true
+  # Also serves the unstable /rtc/transports endpoint for older clients.
+  msc4143_enabled: true
+
+# Transports advertised on /_matrix/client/v1/rtc/transports. `url` must be
+# exactly the same string as LIVEKIT_URL of lk-jwt-service.
+matrix_rtc:
+  transports:
+    # For current clients: tokens are requested through this homeserver.
+    - type: m.livekit
+      url: wss://matrix-rtc.example.com
+    # For older clients: they call lk-jwt-service directly via
+    # livekit_service_url. Remove once you no longer need to support them.
+    - type: livekit
+      url: wss://matrix-rtc.example.com
+      livekit_service_url: https://matrix-rtc.example.com/livekit/jwt
+
+# Delayed events (MSC4140) are what keep call memberships accurate when a
+# client disappears. Synapse disables them unless this is set.
+max_event_delay_duration: 24h
+
+# --- Client-side requirements (see the Element Call self-hosting guide) ----
+
+rc_message:
+  per_second: 0.5
+  burst_count: 30
+
+rc_delayed_event_mgmt:
+  per_second: 1
+  burst_count: 20
