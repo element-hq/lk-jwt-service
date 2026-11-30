@@ -1,0 +1,55 @@
+name: Example
+
+# Boots examples/minimal with an image built from this checkout and checks
+# that Synapse, LiveKit, lk-jwt-service and Caddy work together. The weekly
+# run catches breakage from new upstream releases.
+
+on:
+  pull_request:
+    paths:
+      - "examples/minimal/**"
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "Dockerfile"
+      - ".github/workflows/example.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "examples/minimal/**"
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "Dockerfile"
+      - ".github/workflows/example.yaml"
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+jobs:
+  minimal:
+    name: Minimal example
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build lk-jwt-service image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: lk-jwt-service:ci
+          cache-from: type=gha,scope=example
+          cache-to: type=gha,mode=max,scope=example
+
+      - name: Run the minimal example and check it
+        env:
+          LK_JWT_IMAGE: lk-jwt-service:ci
+        run: examples/minimal/ci/smoke-test.sh

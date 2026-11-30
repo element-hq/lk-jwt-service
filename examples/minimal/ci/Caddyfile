@@ -1,0 +1,7 @@
+# CI only: the example's Caddyfile, but with certificates from Caddy's own
+# local CA instead of Let's Encrypt, since CI has no public DNS.
+{
+	local_certs
+}
+
+import /etc/caddy/site.caddy
