@@ -14,69 +14,26 @@ token.
 [![Test](https://github.com/element-hq/lk-jwt-service/actions/workflows/test.yaml/badge.svg)](https://github.com/element-hq/lk-jwt-service/actions/workflows/test.yaml)
 [![Docker](https://github.com/element-hq/lk-jwt-service/actions/workflows/docker.yaml/badge.svg)](https://github.com/element-hq/lk-jwt-service/actions/workflows/docker.yaml)
 
-```mermaid
-flowchart LR
-    client["Matrix client"]
-    hs["Your homeserver"]
-    jwt["lk-jwt-service"]
-    sfu["LiveKit SFU"]
-
-    client -- "1. request token" --> hs
-    hs -- "2. forward" --> jwt
-    jwt -- "3. check membership" --> hs
-    jwt -- "4. create room" --> sfu
-    client -- "5. connect with token" --> sfu
-    sfu -- "webhooks" --> jwt
-```
-
-## Documentation
-
-**Get started**
-- [Minimal example](examples/minimal): a working Synapse, LiveKit,
-  lk-jwt-service and Caddy setup with Docker Compose
-
-**Guides**
-- [Deployment](docs/deployment.md): add calls to your homeserver, step by step
-- [Migrating from standalone mode](docs/migrating-from-standalone.md): for
-  existing deployments (deprecated, removal after Q1 2027)
-- [Troubleshooting](docs/troubleshooting.md)
-
-**Reference**
-- [Configuration](docs/configuration.md): all environment variables
-
-**Background**
-- [How it works](docs/how-it-works.md): components, request flows, the
-  fallback for homeservers without a MatrixRTC backend, glossary
-- [Security](docs/security.md): room creation, membership checks, remote
-  publishing
-
-**Contributing**
-- [Development](docs/development.md)
-
-> [!CAUTION]
-> **Running without an application service (standalone mode) is deprecated**
-> since 0.10.0 and will be removed in a release after Q1 2027, together with the
-> standalone endpoints and fronting several homeservers through
-> `LIVEKIT_FULL_ACCESS_HOMESERVERS`. See
-> [Migrating from standalone mode](docs/migrating-from-standalone.md).
-
-## Requirements
-
-- Synapse ≥ 1.165.0
-- lk-jwt-service ≥ 0.10.0: `ghcr.io/element-hq/lk-jwt-service`, or binaries
-  from the [releases](https://github.com/element-hq/lk-jwt-service/releases)
-- A [LiveKit SFU](https://github.com/livekit/livekit)
-
-> [!WARNING]
-> **Your SFU serves users of other homeservers by default.** Following
-> [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md)
-> (remote users SHOULD be allowed to publish), any user of another homeserver
-> who is in a room with your users can publish audio and video on your SFU
-> (`LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS=*`). To opt out, list only the
-> homeservers you want to serve, or set an empty value so remote users can
-> only watch and listen. [Details](docs/security.md#remote-publishing)
-
 ## What it does
+
+```mermaid
+sequenceDiagram
+    autonumber
+
+    participant client as Matrix client
+    participant hs as Homeserver
+    participant jwt as lk-jwt-service
+    participant sfu as LiveKit SFU
+
+    client->>hs: Request token for<br>RTC session in Matrix room
+    hs->>jwt: Forward request
+    jwt->>hs: Verify Matrix<br>room membership
+    jwt->>sfu: Create LiveKit<br>room
+    jwt->>hs: Return token
+    hs->>client: Forward response
+    client->>sfu: Connect with token
+    sfu->>jwt: Webhooks
+```
 
 - 🔑 **Issues LiveKit access tokens** for users who are in the Matrix room of
   the call, including users of other homeservers whose requests arrive over
@@ -89,6 +46,31 @@ flowchart LR
   it sends their delayed leave event
   ([MSC4140](https://github.com/matrix-org/matrix-spec-proposals/pull/4140)) so
   they don't linger in the call.
+
+## Documentation
+
+**Guides**
+- [Deployment](docs/deployment.md): add calls to your homeserver, step by step,
+  and upgrade an existing deployment
+- [Troubleshooting](docs/troubleshooting.md)
+
+**Reference**
+- [Configuration](docs/configuration.md): all environment variables and the
+  registration file
+
+**Background**
+- [How it works](docs/how-it-works.md): components, request flows, the
+  fallback for homeservers without a MatrixRTC backend, glossary
+- [Security](docs/security.md): room creation, membership checks, remote
+  publishing
+
+**Contributing**
+- [Development](docs/development.md)
+
+> [!IMPORTANT]
+> **Running lk-jwt-service without an application service is deprecated** and
+> will be removed in an upcoming release. See
+> [Upgrading an existing deployment](docs/deployment.md#upgrading-an-existing-deployment).
 
 ## Related
 

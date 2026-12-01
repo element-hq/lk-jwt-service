@@ -15,7 +15,7 @@ from being used for arbitrary rooms. It requires two things:
 2. **The service creates rooms only for calls in Matrix rooms that your
    homeserver is in.** On the application service endpoints, every request is
    checked against your homeserver's view of the room (see below). On the
-   standalone endpoints, only users of the homeservers in
+   legacy endpoints, only users of the homeservers in
    `LIVEKIT_FULL_ACCESS_HOMESERVERS` may cause rooms to be created.
 
 ## Room membership
@@ -24,9 +24,9 @@ from being used for arbitrary rooms. It requires two things:
 |---|---|
 | Client-Server: `/_matrix/client/v1/rtc/livekit/*` | Always: the user must be joined to the room. |
 | Server-Server: `/_matrix/federation/v1/rtc/livekit/get_token` | Always: both your homeserver and the remote user must be in the room. |
-| Standalone: `/sfu/get`, `/get_token`, `/delegate_delayed_leave` (deprecated) | Only when running as an application service **and** `LIVEKIT_FULL_ACCESS_HOMESERVERS` is exactly your homeserver. |
+| Legacy: `/sfu/get`, `/get_token`, `/delegate_delayed_leave` | Only when running as an application service **and** `LIVEKIT_FULL_ACCESS_HOMESERVERS` is exactly your homeserver. |
 
-On the standalone endpoints, the service can only check membership for rooms
+On the legacy endpoints, the service can only check membership for rooms
 your homeserver is in. With several full-access homeservers, or `*`, calls may
 exist in rooms your homeserver doesn't know about, so the check is skipped.
 This is one reason why fronting several homeservers is deprecated.
@@ -96,8 +96,7 @@ Tokens issued by the service:
 | LiveKit API key and secret | the SFU and lk-jwt-service |
 | `as_token`, `hs_token` | Synapse and lk-jwt-service (via the registration file) |
 
-- Keep the registration file and the LiveKit secret out of version control.
-  With Docker, pass them as
+- With Docker, pass the registration file and the LiveKit secret as
   [secrets](https://docs.docker.com/compose/how-tos/use-secrets/) or use the
   `*_FROM_FILE` variables rather than plain environment variables.
 - Anyone with the `hs_token` can send requests to the service as if they were
