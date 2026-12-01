@@ -1,44 +1,69 @@
 # Configuration
 
-lk-jwt-service is configured with environment variables. The "Applies to"
-column says whether a setting affects the application service endpoints
-(proxied by the homeserver), the deprecated standalone endpoints, or both.
+lk-jwt-service is configured with environment variables. A minimal
+configuration looks like this:
 
-## LiveKit connection
+```sh
+LIVEKIT_URL=wss://matrix-rtc.example.com
+LIVEKIT_KEY=lk-jwt-service
+LIVEKIT_SECRET_FROM_FILE=/run/secrets/livekit_secret
+LIVEKIT_HS_SERVER_NAME=example.com
+LIVEKIT_AS_REGISTRATION_FILE=/run/secrets/lk-jwt-service-registration.yaml
+LIVEKIT_FULL_ACCESS_HOMESERVERS=example.com
+```
 
-| Variable | Required | Default | Applies to | Description |
-|---|---|---|---|---|
-| `LIVEKIT_URL` | ✅ | | both | Public WebSocket URL of the LiveKit SFU, e.g. `wss://matrix-rtc.example.com`. Returned to clients and used for LiveKit API calls (as `https://…`). Must be identical to `url` in Synapse's `matrix_rtc.transports`. |
-| `LIVEKIT_KEY` / `LIVEKIT_KEY_FROM_FILE` | ✅ | | both | LiveKit API key, or a file containing it. |
-| `LIVEKIT_SECRET` / `LIVEKIT_SECRET_FROM_FILE` | ✅ | | both | LiveKit API secret, or a file containing it. |
-| `LIVEKIT_KEY_FILE` | | | both | A file with `key: secret`, as an alternative to the two above. Takes precedence over them. |
+## Required settings
 
-The same key must be the SFU's `webhook.api_key`.
+### `LIVEKIT_URL`
 
-## Application service
+Public WebSocket URL of the LiveKit SFU, e.g. `wss://matrix-rtc.example.com`.
 
-Either set `LIVEKIT_AS_REGISTRATION_FILE`, or both `LIVEKIT_AS_TOKEN` and
-`LIVEKIT_HS_TOKEN`, together with `LIVEKIT_HS_SERVER_NAME`. Setting only some
-of them is an error. Setting none runs the service in the deprecated
-standalone mode.
+Requests for any other URL are rejected, so it must be exactly the same string
+as `url` in Synapse's `matrix_rtc.transports`, including the scheme and any
+trailing slash. The service also uses it to reach the SFU's API (as
+`https://…`).
 
-| Variable | Default | Description |
-|---|---|---|
-| `LIVEKIT_HS_SERVER_NAME` | | Server name of the homeserver the service is registered with. Its Client-Server API must be discoverable via `.well-known`, or set in `LIVEKIT_CS_API_URL_OVERRIDES`. |
-| `LIVEKIT_AS_REGISTRATION_FILE` | | Path to the application service registration file. The tokens are read from it. Takes precedence over the two variables below. |
-| `LIVEKIT_AS_TOKEN` | | Token the service uses to authenticate to the homeserver (`as_token` in the registration). |
-| `LIVEKIT_HS_TOKEN` | | Token the homeserver uses to authenticate to the service (`hs_token` in the registration). |
-| `LIVEKIT_CS_API_URL_OVERRIDES` | | Comma-separated `server_name=url` pairs for homeservers whose Client-Server API can't be, or shouldn't be, found through `.well-known`, e.g. `example.com=http://synapse:8008` to reach Synapse on an internal network. |
+### `LIVEKIT_KEY` and `LIVEKIT_SECRET`
 
-## Application service registration
+The LiveKit API key and secret. The service signs tokens with them and
+verifies the SFU's webhooks, so the key must also be the SFU's
+`webhook.api_key`.
 
-The registration file is read by both Synapse (`app_service_config_files`)
-and lk-jwt-service (`LIVEKIT_AS_REGISTRATION_FILE`).
+Instead of the values, you can give files containing them with
+`LIVEKIT_KEY_FROM_FILE` and `LIVEKIT_SECRET_FROM_FILE`, or a single file
+containing `key: secret` with `LIVEKIT_KEY_FILE`. `LIVEKIT_KEY_FILE` takes
+precedence over the other variables.
+
+### `LIVEKIT_HS_SERVER_NAME`
+
+Server name of the homeserver the service is registered with, e.g.
+`example.com`. The service finds the homeserver's Client-Server API through
+`.well-known`, unless you set it in
+[`LIVEKIT_CS_API_URL_OVERRIDES`](#livekit_cs_api_url_overrides).
+
+### `LIVEKIT_AS_REGISTRATION_FILE`
+
+Path to the [application service registration](#the-registration-file). The
+service reads `as_token` and `hs_token` from it.
+
+Alternatively, set both tokens directly with `LIVEKIT_AS_TOKEN` and
+`LIVEKIT_HS_TOKEN`. `LIVEKIT_AS_REGISTRATION_FILE` takes precedence over them.
+
+If neither the file nor the tokens nor `LIVEKIT_HS_SERVER_NAME` are set, the
+service runs without an application service. This is deprecated and will be
+removed in an upcoming release. Setting only some of them is an error.
+
+#### The registration file
+
+The registration file is how a homeserver learns about an
+[application service](https://spec.matrix.org/v1.19/application-service-api/#registration).
+Synapse loads it through `app_service_config_files`, and lk-jwt-service reads
+the same file. Copy this one, apart from the tokens and `proxy_url`:
 
 ```yaml
 id: lk-jwt-service
-as_token: "<random>"
-hs_token: "<random>"
+as_token: "<random token 1>"
+hs_token: "<random token 2>"
 sender_localpart: _lk_jwt_service
 namespaces:
   users:
@@ -50,50 +75,104 @@ io.element.msc4512.proxy_prefix: "rtc/livekit"
 io.element.msc4512.proxy_url: "http://lk-jwt-service:8080"
 ```
 
-| Field | Description |
-|---|---|
-| `id` | Any unique name for the registration. |
-| `as_token` | Token lk-jwt-service uses to authenticate to Synapse. |
-| `hs_token` | Token Synapse uses to authenticate the requests it forwards to lk-jwt-service. |
-| `sender_localpart` | Localpart of the application service's own user. The service doesn't use it to send events. |
-| `namespaces.users` | `regex: ".*"` lets the service act for any local user, to check memberships and manage delayed leave events. `exclusive: false`: it doesn't claim these users, and creates none. |
-| `url` | `null`: the service needs no room events, so Synapse sends none. |
-| `io.element.msc4502.scopes` | Must contain `urn:matrix:client:io.element.msc4502:rooms:is_joined` for membership look-ups ([MSC4502](https://github.com/matrix-org/matrix-spec-proposals/pull/4502)). Needs `msc4502_enabled` in Synapse. |
-| `io.element.msc4512.proxy_prefix` | `rtc/livekit`: Synapse forwards `/_matrix/client/…/rtc/livekit/*` and `/_matrix/federation/…/rtc/livekit/*` ([MSC4512](https://github.com/matrix-org/matrix-spec-proposals/pull/4512)). Needs `msc4512_enabled` in Synapse. |
-| `io.element.msc4512.proxy_url` | Where Synapse forwards those requests: the service's address as reachable from Synapse. |
+- **`id`**: any unique name.
+- **`as_token`**: the service uses it to authenticate to the homeserver.
+- **`hs_token`**: the homeserver uses it to authenticate the requests it
+  forwards to the service.
+- **`sender_localpart`**: localpart of the service's own user. Arbitrary: the
+  service joins no rooms and sends no events itself.
+- **`namespaces.users`**: `regex: ".*"` lets the service act for any local
+  user, to check memberships and manage delayed leave events. With
+  `exclusive: false`, it neither claims nor creates users.
+- **`url`**: `null`, because the service needs no room events.
+- **`io.element.msc4502.scopes`**: allows membership look-ups
+  ([MSC4502](https://github.com/matrix-org/matrix-spec-proposals/pull/4502)).
+  Needs `msc4502_enabled` in Synapse.
+- **`io.element.msc4512.proxy_prefix`**: makes the homeserver forward
+  `/_matrix/client/…/rtc/livekit/*` and `/_matrix/federation/…/rtc/livekit/*`
+  to the service ([MSC4512](https://github.com/matrix-org/matrix-spec-proposals/pull/4512)).
+  Needs `msc4512_enabled` in Synapse.
+- **`io.element.msc4512.proxy_url`**: the service's address as reachable from
+  the homeserver.
 
-The `io.element.*` identifiers are unstable because MSC4502 and MSC4512 aren't
-part of the spec yet. They'll change once they are.
+The `io.element.*` names will change once MSC4502 and MSC4512 are part of the
+spec.
 
-## Access control
+### `LIVEKIT_FULL_ACCESS_HOMESERVERS`
 
-See [Security](security.md) for the reasoning behind these.
+Set it to your homeserver's server name, e.g. `example.com`.
 
-| Variable | Required | Default | Applies to | Description |
-|---|---|---|---|---|
-| `LIVEKIT_FULL_ACCESS_HOMESERVERS` | ✅ | | standalone | Comma-separated server names whose users may cause LiveKit rooms to be created through the standalone endpoints. Set it to your homeserver's server name only: then the standalone endpoints check room membership too. Listing more than one, or `*`, is deprecated. The application service endpoints ignore it. |
-| `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS` | | `*` | application service | Comma-separated server names whose users may **publish** when their token request comes in over federation. `*` means anyone; an empty value means nobody (they get subscribe-only tokens). See [Remote publishing](security.md#remote-publishing). |
-| `LIVEKIT_CAN_UPDATE_OWN_METADATA` | | `false` | both | `true` lets participants change their own LiveKit name, metadata and attributes. |
+It only affects the legacy endpoints (`/sfu/get`, `/get_token`) that older
+clients call directly: users of these homeservers may get tokens there. With
+exactly your own server name, the service also checks room membership on these
+endpoints. Listing several homeservers or `*` is deprecated.
 
-## Delegated leave events and state
+## Recommended settings
 
-| Variable | Default | Description |
-|---|---|---|
-| `LIVEKIT_SANITY_CHECK_INTERVAL_SECONDS` | `0` (off) | How often (seconds) the service checks with the SFU that participants with a delegated leave event are still connected. A fallback for missed webhooks; needed if the SFU's webhook goes to a different lk-jwt-service. |
-| `LIVEKIT_REDIS_URL` | | Redis URL, e.g. `redis://redis:6379`. Persists delegated leave state across restarts. Without it, state is kept in memory. |
-| `LIVEKIT_REDIS_PASSWORD` | | Redis password, if you prefer not to put it in the URL. |
+### `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`
 
-## Networking and logging
+Whose users may **publish** audio and video on your SFU when their token
+request comes in over federation. Users of other homeservers always need to be
+in the room.
 
-| Variable | Default | Description |
-|---|---|---|
-| `LIVEKIT_JWT_BIND` | `:8080` | Address to listen on, e.g. `127.0.0.1:8080`, or a path for a Unix socket. |
-| `LIVEKIT_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
-| `LIVEKIT_INSECURE_SKIP_VERIFY_TLS` | | Set to `YES_I_KNOW_WHAT_I_AM_DOING` to skip TLS certificate checks on outgoing requests. For testing only. |
+- `*` (default): users of any homeserver.
+- A comma-separated list of server names: only users of these homeservers.
+- An empty value: nobody. Users of other homeservers can only watch and
+  listen.
 
-## Deprecated
+The default follows
+[MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md),
+which says servers SHOULD let remote users publish and MAY restrict this.
+Decide before going live: see [Remote publishing](security.md#remote-publishing).
 
-| Variable | Replacement |
-|---|---|
-| `LIVEKIT_JWT_PORT` | `LIVEKIT_JWT_BIND` (e.g. `:8080`). Setting both is an error. |
-| Several entries or `*` in `LIVEKIT_FULL_ACCESS_HOMESERVERS` | One lk-jwt-service per homeserver. See [Migrating](migrating-from-standalone.md#fronting-several-homeservers). |
+### `LIVEKIT_CS_API_URL_OVERRIDES`
+
+Comma-separated `server_name=url` pairs for homeservers whose Client-Server API
+can't, or shouldn't, be found through `.well-known`. Use it to reach your
+homeserver on an internal network, e.g. `example.com=http://synapse:8008`.
+
+### `LIVEKIT_REDIS_URL`
+
+Redis URL, e.g. `redis://redis:6379`, to keep delegated leave state across
+restarts. Without it, state is kept in memory only, and delegated leave events
+are lost when the service restarts. Set the password here or in
+`LIVEKIT_REDIS_PASSWORD`.
+
+## Optional settings
+
+### `LIVEKIT_SANITY_CHECK_INTERVAL_SECONDS`
+
+How often, in seconds, the service asks the SFU whether participants with a
+delegated leave event are still connected. A fallback for missed webhooks.
+Default: `0` (off).
+
+### `LIVEKIT_CAN_UPDATE_OWN_METADATA`
+
+`true` lets participants change their own LiveKit name, metadata and
+attributes. Calls as per
+[MSC4196](https://github.com/matrix-org/matrix-spec-proposals/pull/4196) don't
+need this. Default: `false`.
+
+### `LIVEKIT_JWT_BIND`
+
+Address to listen on, e.g. `127.0.0.1:8080`, or a path for a Unix socket.
+Default: `:8080`.
+
+### `LIVEKIT_LOG_LEVEL`
+
+`debug`, `info`, `warn` or `error`. Default: `info`.
+
+### `LIVEKIT_INSECURE_SKIP_VERIFY_TLS`
+
+Set to `YES_I_KNOW_WHAT_I_AM_DOING` to skip TLS certificate checks on outgoing
+requests. For testing only.
+
+## Deprecated settings
+
+- **`LIVEKIT_JWT_PORT`**: use `LIVEKIT_JWT_BIND`, e.g. `:8080`. Setting both
+  is an error.
+- **Several homeservers or `*` in `LIVEKIT_FULL_ACCESS_HOMESERVERS`**: run one
+  lk-jwt-service per homeserver. See
+  [Several homeservers sharing one SFU](how-it-works.md#several-homeservers-sharing-one-sfu).
+- **Running without an application service**: see
+  [Upgrading an existing deployment](deployment.md#upgrading-an-existing-deployment).
