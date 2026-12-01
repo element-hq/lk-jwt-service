@@ -448,7 +448,7 @@ fn parse_jwt_claims(token: &str, secret: &str) -> serde_json::Value {
     let validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
     jsonwebtoken::decode::<serde_json::Value>(
         token,
-        &jsonwebtoken::DecodingKey::from_secret(secret.as_bytes()),
+        &jsonwebtoken::DecodingKey::from_secret(secret.as_bytes()).expect("invalid HMAC secret"),
         &validation,
     )
     .expect("failed to parse JWT")
