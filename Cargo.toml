@@ -22,8 +22,8 @@ path = "src/bin/healthcheck.rs"
 appservice-ping-trigger = []
 
 [dependencies]
-livekit-api = { version = "0.9", features = ["rustls-tls-native-roots"] }
-livekit-protocol = "0.8"
+livekit-api = { version = "0.11", features = ["rustls-tls-native-roots"] }
+livekit-protocol = "0.9"
 # Must match livekit-protocol's prost version.
 prost = "0.14"
 
@@ -64,4 +64,4 @@ jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 temp-env = "0.3"
 http-body-util = "0.1"
 rcgen = "0.14"
-axum-server = { version = "0.8", features = ["tls-rustls"] }
+axum-server = { version = "0.9", features = ["tls-rustls"] }

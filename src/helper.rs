@@ -15,7 +15,7 @@ use async_trait::async_trait;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use rand::Rng;
-use resolvematrix::server::MatrixResolver;
+use resolvematrix::server::{MatrixResolver, MatrixResolverBuilder};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1407,7 +1407,7 @@ pub struct FederationClient {
 impl FederationClient {
     pub fn new(skip_verify_tls: bool) -> Result<Self, String> {
         let resolver = Arc::new(
-            MatrixResolver::builder()
+            MatrixResolverBuilder::new()
                 .cache_ttl(FEDERATION_RESOLUTION_TTL)
                 .dangerous_tls_accept_invalid_certs(skip_verify_tls)
                 .build()
