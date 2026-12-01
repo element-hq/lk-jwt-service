@@ -52,10 +52,10 @@ Delegated leave events aren't working.
   service, and `webhook.api_key` must be `LIVEKIT_KEY`. Look for
   `SFU webhook error` in the service's log.
 - **Delayed events.** Synapse needs `max_event_delay_duration`.
-- **Standalone mode.** Delegated leave needs the service to run as an
+- **No application service.** Delegated leave needs the service to run as an
   application service.
-- **Several services, one SFU.** Only one receives the webhook. Set
-  `LIVEKIT_SANITY_CHECK_INTERVAL_SECONDS` on the others.
+- **Several services, one SFU.** List every service in `webhook.urls`. All of
+  them must use the SFU's webhook API key.
 - **Restarts.** Without `LIVEKIT_REDIS_URL`, delegated leave state is lost
   when the service restarts.
 

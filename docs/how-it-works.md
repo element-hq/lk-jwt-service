@@ -7,23 +7,6 @@ paths below.
 
 ## The components
 
-```mermaid
-flowchart LR
-    client["Matrix client<br/>(e.g. Element Call)"]
-    hs["Your homeserver<br/>(Synapse)"]
-    jwt["lk-jwt-service<br/>(application service)"]
-    sfu["LiveKit SFU"]
-    remote["Other homeservers"]
-
-    client -- "Client-Server API" --> hs
-    remote -- "Server-Server API" --> hs
-    hs -- "proxies /rtc/livekit/*" --> jwt
-    jwt -- "membership checks,<br/>delayed events" --> hs
-    jwt -- "creates rooms" --> sfu
-    sfu -- "webhooks" --> jwt
-    client <-- "media (WebRTC)" --> sfu
-```
-
 - **Matrix client.** Finds out which SFU to use, asks its homeserver for a
   token, and then sends and receives audio and video through the SFU.
 - **Homeserver.** Advertises the SFU to its clients (`/rtc/transports`) and
@@ -39,13 +22,14 @@ flowchart LR
 
 ### Why an application service?
 
-An [application service](https://spec.matrix.org/latest/application-service-api/)
-is a program that the homeserver trusts to act on its behalf. You register it
-with the homeserver through a registration file. Synapse loads this file at
-startup, and both sides use the tokens in it to authenticate each other. You
-may know this mechanism from bridges.
+[Application services](https://spec.matrix.org/v1.19/application-service-api/)
+extend a homeserver's functionality, independent of how the homeserver itself
+is implemented. lk-jwt-service adds the LiveKit endpoints of MatrixRTC this
+way, so it works with any homeserver that supports the application service
+API and the extensions below. You register it with the homeserver through a
+[registration file](configuration.md#the-registration-file).
 
-lk-jwt-service uses it for three things:
+lk-jwt-service uses this for three things:
 
 1. **Receiving requests.** Clients don't call lk-jwt-service directly. They
    call their homeserver, which forwards the LiveKit endpoints to the service
@@ -57,8 +41,8 @@ lk-jwt-service uses it for three things:
    event, which only that user (or an application service acting for them)
    may do.
 
-Unlike a bridge, lk-jwt-service doesn't receive any room events (`url: null`
-in the registration) and doesn't create users.
+lk-jwt-service doesn't receive any room events (`url: null` in the
+registration) and doesn't create users.
 
 ## Joining a call
 
@@ -143,8 +127,8 @@ publishes on that SFU.
   then only get a token for watching and listening. See
   [Remote publishing](security.md#remote-publishing).
 - **The relaying homeserver must support it** without running lk-jwt-service
-  itself. For Synapse, this is still pending in
-  [synapse#20569](https://github.com/element-hq/synapse/pull/20569).
+  itself. Synapse does from 1.167.0
+  ([synapse#20569](https://github.com/element-hq/synapse/pull/20569)).
 
 This is a best-effort fallback, not a substitute for your own deployment.
 Whether it works depends on the remote operator's policy. For how clients
@@ -197,10 +181,9 @@ This needs two things:
 ### Several homeservers sharing one SFU
 
 An application service belongs to one homeserver, so each homeserver needs
-its own lk-jwt-service. They can share a LiveKit SFU, but the SFU sends its
-webhook to only one of them. The others don't learn about disconnects, so
-their users' leave events are sent late. They can only fall back to polling
-the SFU (`LIVEKIT_SANITY_CHECK_INTERVAL_SECONDS`).
+its own lk-jwt-service. They can share a LiveKit SFU. LiveKit sends its
+webhook to every URL in `webhook.urls`, but signs them all with a single API
+key, so all services sharing the SFU must use that key pair.
 
 ## Where this fits in the MatrixRTC rollout
 
@@ -230,4 +213,4 @@ unstable implementations to the final ones. Two things change on the way:
 | **Remote user** | A user of another homeserver whose token request is relayed over federation. |
 | **Delayed event** | An event the homeserver sends automatically after a timeout unless it's postponed (MSC4140). |
 | **Delegated leave** | lk-jwt-service managing a participant's delayed leave event based on what the SFU reports. |
-| **Standalone mode** | The deprecated way of running lk-jwt-service as a public service that clients call directly, not as an application service. See [Migrating from standalone mode](migrating-from-standalone.md). |
+| **Standalone mode** | The deprecated way of running lk-jwt-service without an application service, as a public service that clients call directly. See [Upgrading an existing deployment](deployment.md#upgrading-an-existing-deployment). |
