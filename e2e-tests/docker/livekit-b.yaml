@@ -4,12 +4,18 @@ rtc:
   port_range_start: 50000
   port_range_end: 50100
   use_external_ip: false
+# lk-jwt-service signs tokens and verifies webhooks with this key pair
+# (LIVEKIT_KEY / LIVEKIT_SECRET).
 keys:
   e2e_livekit_key_b: e2e_livekit_secret_b_0123456789ab
 room:
+  # Only lk-jwt-service may create rooms. Otherwise anyone holding a token
+  # could create rooms on the SFU. Required in production, too.
   auto_create: false
 logging:
   level: info
+# Participant events for delegated leave events. The URL only has to be
+# reachable from the SFU. api_key must be the service's LIVEKIT_KEY.
 webhook:
   api_key: e2e_livekit_key_b
   urls:
