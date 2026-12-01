@@ -22,7 +22,7 @@ const REDIS_JOBS_HASH_KEY: &str = "lk-jwt:jobs";
 /// its claims.
 #[track_caller]
 pub fn decode_livekit_jwt(jwt: &str) -> Value {
-    let key = DecodingKey::from_secret(LIVEKIT_SECRET.as_bytes());
+    let key = DecodingKey::from_secret(LIVEKIT_SECRET.as_bytes()).expect("invalid HMAC secret");
     let validation = Validation::new(Algorithm::HS256);
     let data = jsonwebtoken::decode::<Value>(jwt, &key, &validation)
         .unwrap_or_else(|e| panic!("failed to decode LiveKit JWT: {e} (jwt: {jwt})"));
@@ -415,7 +415,7 @@ pub async fn send_sfu_webhook(
     let token = jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(LIVEKIT_SECRET.as_bytes()),
+        &EncodingKey::from_secret(LIVEKIT_SECRET.as_bytes()).expect("invalid HMAC secret"),
     )
     .expect("failed to sign webhook token");
 

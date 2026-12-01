@@ -60,7 +60,7 @@ resolvematrix = { version = "1.4.2", default-features = false }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }
-jsonwebtoken = { version = "11", features = ["aws_lc_rs"] }
+jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
 temp-env = "0.3"
 http-body-util = "0.1"
 rcgen = "0.14"
