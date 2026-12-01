@@ -1482,7 +1482,7 @@ dependencies = [
 
 [[package]]
 name = "lk-jwt-service"
-version = "0.6.0"
+version = "0.0.0-git"
 dependencies = [
  "async-trait",
  "axum",
