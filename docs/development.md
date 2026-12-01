@@ -8,41 +8,19 @@ The service is written in Rust. With a [Rust toolchain](https://rustup.rs):
 cargo build --release
 # target/release/lk-jwt-service and target/release/healthcheck
 
-cargo test
+cargo test                               # unit tests
+(cd integration-tests && cargo test)     # integration tests
+cargo xtask e2e                          # end-to-end tests, needs Docker
 ```
 
-Without a local toolchain, build in a container:
-
-```sh
-docker run --rm -it -w /proj -v .:/proj docker.io/rust:1-alpine sh
-apk add --no-cache musl-dev cmake make gcc g++ perl linux-headers
-cargo build --release
-```
-
-## End-to-end tests
-
-[`e2e-tests`](../e2e-tests) runs two Synapse homeservers, two LiveKit SFUs and
-two instances of the service with Docker Compose, and tests the endpoints
-including federation. See its [README](../e2e-tests/README.md).
-
-The setup there is built for testing (self-signed certificates, TLS checks
-disabled, event traffic to the service). For a deployment example, see
-[`examples/minimal`](../examples/minimal) instead.
-
-## Minimal example
-
-[`examples/minimal/ci/smoke-test.sh`](../examples/minimal/ci/smoke-test.sh)
-boots the [minimal example](../examples/minimal) like an operator would and
-checks that the components work together. CI runs it with an image built
-from the checkout:
-
-```sh
-docker build -t lk-jwt-service:dev .
-LK_JWT_IMAGE=lk-jwt-service:dev examples/minimal/ci/smoke-test.sh
-```
-
-Without `LK_JWT_IMAGE`, it tests the release pinned in the example. Set
-`KEEP=1` to leave the stack running for a closer look.
+- [`integration-tests`](../integration-tests) runs the service binary against
+  a fake homeserver, SFU and Redis. See its [README](../integration-tests/README.md).
+- [`e2e-tests`](../e2e-tests) runs two Synapse homeservers, two LiveKit SFUs
+  and two instances of the service with Docker Compose, and tests the
+  endpoints including federation. See its [README](../e2e-tests/README.md).
+  Its configuration files in [`e2e-tests/docker`](../e2e-tests/docker) are
+  commented and a good reference for a deployment, apart from the
+  test-only settings marked there.
 
 ## Local stack with Element Call
 

@@ -48,6 +48,8 @@ signing_key_path: "/tmp/homeserver.signing.key"
 
 report_stats: false
 
+# Delayed events (MSC4140) keep call memberships accurate when a client
+# disappears. Synapse disables them unless this is set.
 max_event_delay_duration: 1h
 
 app_service_config_files:

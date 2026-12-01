@@ -1,14 +1,19 @@
 id: "lk-jwt-service"
 as_token: "e2e_as_token_a"
 hs_token: "e2e_hs_token_a"
+# Arbitrary: the service joins no rooms and sends no events itself.
 sender_localpart: "_lk_jwt_service"
+# Lets the service act for any local user, to check memberships and manage
+# delayed leave events. exclusive: false, as it neither claims nor creates
+# users.
 namespaces:
   users:
     - exclusive: false
       regex: ".*"
 # Required for Synapse to call POST /_matrix/app/v1/ping on this service.
 # This will also cause event traffic to be sent to the service, so shouldn't
-# be used in production. For our tests this doesn't matter.
+# be used in production (use `url: null` there). For our tests this doesn't
+# matter.
 url: "http://jwt-service-a:8080"
 # Enable membership look-ups via /is_joined.
 io.element.msc4502.scopes: ["urn:matrix:client:io.element.msc4502:rooms:is_joined"]
