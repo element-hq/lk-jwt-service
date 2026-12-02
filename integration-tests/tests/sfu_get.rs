@@ -8,11 +8,10 @@ use std::time::Duration;
 
 use lk_jwt_service_integration_tests::{
     APP_SERVICE_AS_TOKEN, FakeHomeserver, FakeRedis, FakeSfu, FakeUser, LIVEKIT_KEY,
-    M_CALL_ROOM_SLOT_ID, Service, ServiceConfig, app_service_env, decode_livekit_jwt,
-    expect_delayed_event_request, expect_delayed_event_request_count, expect_is_joined_request,
-    expect_job_not_persisted, expect_job_persisted, expect_matrix_error,
-    expect_no_delayed_event_request, expect_no_delayed_event_requests,
-    expect_no_is_joined_requests, expect_no_user_info_lookups, expect_user_info_lookup,
+    M_CALL_ROOM_SLOT_ID, Service, ServiceConfig, decode_livekit_jwt, expect_delayed_event_request,
+    expect_delayed_event_request_count, expect_is_joined_request, expect_job_not_persisted,
+    expect_job_persisted, expect_matrix_error, expect_no_delayed_event_request,
+    expect_no_delayed_event_requests, expect_no_user_info_lookups, expect_user_info_lookup,
     livekit_room_alias, send_sfu_webhook, wait_for_delayed_event_request,
     wait_for_delayed_event_request_count, wait_for_job_removed,
 };
@@ -57,7 +56,7 @@ async fn unknown_token() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         ..Default::default()
     })
@@ -79,21 +78,23 @@ async fn unknown_token() {
 }
 
 #[tokio::test]
-async fn restricted_homeserver() {
-    // Set up the homeserver.
+async fn remote_homeserver() {
+    // Set up the homeserver that the service is the application service of
+    // and a remote homeserver with a user.
+    let local_hs = FakeHomeserver::new().await;
     let hs = FakeHomeserver::new().await;
     let user = hs.new_user("alice");
 
-    // Start the service. The fake homeserver is NOT in the full-access list.
+    // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["trusted.example.com".to_owned()],
-        cs_api_url_overrides: hs.cs_api_url_override(),
+        hs_server_name: local_hs.server_name().to_owned(),
+        cs_api_url_overrides: local_hs.cs_api_url_override(),
         ..Default::default()
     })
     .await;
 
     // Post a /sfu/get request with delay parameters. Delegation of delayed
-    // events is only supported for full-access users.
+    // events is only supported for local users.
     let mut request = sfu_get_request(&hs, &user);
     request["delay_id"] = json!("syd_integration_1");
     request["delay_timeout"] = json!(8000);
@@ -119,7 +120,7 @@ async fn unresolvable_cs_api() {
     // .well-known discovery against the fake homeserver, which doesn't
     // serve it.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         ..Default::default()
     })
     .await;
@@ -130,8 +131,8 @@ async fn unresolvable_cs_api() {
     request["delay_timeout"] = json!(8000);
     let (status, body) = post_sfu_get(&svc, request.to_string()).await;
 
-    // The request should fail.
-    expect_matrix_error(status, &body, 400, "M_BAD_JSON");
+    // The request should fail since room membership cannot be verified.
+    expect_matrix_error(status, &body, 502, "M_UNKNOWN");
 
     // The service should have called /openid/userinfo.
     expect_user_info_lookup(&hs, &user.openid_token);
@@ -148,7 +149,7 @@ async fn partial_delay_params() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         ..Default::default()
     })
@@ -184,7 +185,7 @@ async fn malformed_json() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         ..Default::default()
     })
     .await;
@@ -209,7 +210,7 @@ async fn get_instead_of_post() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         ..Default::default()
     })
     .await;
@@ -230,16 +231,15 @@ async fn get_instead_of_post() {
 }
 
 #[tokio::test]
-async fn full_access_token() {
+async fn local_token() {
     // Set up the homeserver and SFU.
     let hs = FakeHomeserver::new().await;
     let user = hs.new_user("alice");
     let sfu = FakeSfu::new().await;
 
-    // Start the service. The fake homeserver is in the full-access list, so
-    // a LiveKit room should be created on the SFU.
+    // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         ..Default::default()
@@ -292,16 +292,17 @@ async fn full_access_token() {
 
 #[tokio::test]
 async fn remote_token() {
-    // Set up the homeserver and SFU.
+    // Set up the homeserver that the service is the application service of,
+    // a remote homeserver with a user and the SFU.
+    let local_hs = FakeHomeserver::new().await;
     let hs = FakeHomeserver::new().await;
     let user = hs.new_user("alice");
     let sfu = FakeSfu::new().await;
 
-    // Start the service. The fake homeserver is NOT in the full-access
-    // list, so no LiveKit room should be created on the SFU.
+    // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["trusted.example.com".to_owned()],
-        cs_api_url_overrides: hs.cs_api_url_override(),
+        hs_server_name: local_hs.server_name().to_owned(),
+        cs_api_url_overrides: local_hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         ..Default::default()
     })
@@ -319,8 +320,8 @@ async fn remote_token() {
     let jwt = response["jwt"].as_str().unwrap_or_default();
 
     // The JWT should grant joining and subscribing but not publishing, since
-    // this homeserver is not full-access. Unlike /get_token, the legacy
-    // identity is the plain MXID and device ID.
+    // this homeserver is remote. Unlike /get_token, the legacy identity is
+    // the plain MXID and device ID.
     let claims = decode_livekit_jwt(jwt);
     assert_eq!(claims["iss"].as_str(), Some(LIVEKIT_KEY));
     assert_eq!(claims["video"]["roomJoin"].as_bool(), Some(true));
@@ -364,7 +365,7 @@ async fn aborts_and_sends_when_connection_is_never_established() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -409,7 +410,7 @@ async fn connects_via_participant_lookup_when_already_present() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -467,7 +468,7 @@ async fn aborts_when_connection_is_aborted_before_being_established() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -519,7 +520,7 @@ async fn aborts_and_sends_when_connection_is_aborted_after_being_established() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -575,7 +576,7 @@ async fn aborts_and_sends_when_connection_is_disconnected() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -631,7 +632,7 @@ async fn aborts_and_sends_when_participant_goes_missing_undetected() {
 
     // Start the service with a short sanity check interval.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -688,7 +689,7 @@ async fn restarts_the_delayed_event_repeatedly() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -752,7 +753,7 @@ async fn aborts_when_delayed_event_is_gone() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -809,7 +810,7 @@ async fn completes_when_delayed_event_already_sent() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -868,7 +869,7 @@ async fn job_replacement_only_affects_latest_job() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -941,7 +942,7 @@ async fn independent_jobs_do_not_cross_talk() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -1038,7 +1039,7 @@ async fn job_survives_a_service_restart() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -1063,7 +1064,7 @@ async fn job_survives_a_service_restart() {
     // Kill the service and start a new one.
     drop(svc);
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -1108,7 +1109,7 @@ async fn expired_jobs_are_purged_on_restart() {
 
     // Start the service.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -1139,7 +1140,7 @@ async fn expired_jobs_are_purged_on_restart() {
 
     // Start a new service against the same store.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         redis_url: Some(redis.url().to_owned()),
@@ -1156,19 +1157,18 @@ async fn expired_jobs_are_purged_on_restart() {
     drop(svc);
 }
 
-/// Running as an application service, a member of the room gets a token,
-/// after the service asked the homeserver about the user.
+/// A member of the room gets a token after the service asked the homeserver
+/// about the user.
 #[tokio::test]
-async fn app_service_joined_user_is_served() {
+async fn joined_user_is_served() {
     let hs = FakeHomeserver::new().await;
     let user = hs.new_user("alice");
     let sfu = FakeSfu::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
-        extra_env: app_service_env(&hs),
         ..Default::default()
     })
     .await;
@@ -1185,20 +1185,19 @@ async fn app_service_joined_user_is_served() {
     assert_eq!(sfu.create_room_requests().len(), 1);
 }
 
-/// Running as an application service, a valid OpenID token is not enough: a
-/// user who is not in the room gets 403 and no LiveKit room is created.
+/// A valid OpenID token is not enough. A user who is not in the room gets
+/// 403 and no LiveKit room is created.
 #[tokio::test]
-async fn app_service_not_joined_user_is_forbidden() {
+async fn not_joined_user_is_forbidden() {
     let hs = FakeHomeserver::new().await;
     let user = hs.new_user("alice");
     hs.set_not_joined("!room:example.com", &user.user_id);
     let sfu = FakeSfu::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
-        extra_env: app_service_env(&hs),
         ..Default::default()
     })
     .await;
@@ -1218,27 +1217,4 @@ async fn app_service_not_joined_user_is_forbidden() {
         "no room may be created"
     );
     expect_no_delayed_event_requests(&hs);
-}
-
-/// Without the application service configuration the service has no
-/// credential to ask the homeserver: the OpenID token alone is checked.
-#[tokio::test]
-async fn no_app_service_does_not_ask_the_homeserver() {
-    let hs = FakeHomeserver::new().await;
-    let user = hs.new_user("alice");
-    hs.set_not_joined("!room:example.com", &user.user_id);
-    let sfu = FakeSfu::new().await;
-
-    let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec![hs.server_name().to_owned()],
-        cs_api_url_overrides: hs.cs_api_url_override(),
-        livekit_url: Some(sfu.url().to_owned()),
-        ..Default::default()
-    })
-    .await;
-
-    let (status, body) = post_sfu_get(&svc, sfu_get_request(&hs, &user).to_string()).await;
-
-    assert_eq!(status, 200, "body: {body}");
-    expect_no_is_joined_requests(&hs);
 }

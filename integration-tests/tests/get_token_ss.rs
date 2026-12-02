@@ -3,8 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 // Please see LICENSE files in the repository root for full details.
 
-use std::collections::HashMap;
-
 use lk_jwt_service_integration_tests::{
     DEFAULT_LK_URL, FakeHomeserver, FakeSfu, Service, ServiceConfig, decode_livekit_jwt,
     expect_is_joined_request, expect_matrix_error, livekit_identity,
@@ -16,18 +14,6 @@ const HS_TOKEN: &str = "hs_token";
 const ORIGIN_SERVER: &str = "origin.example.org";
 
 const GET_TOKEN_SS_PATH: &str = "/_matrix/federation/v1/rtc/livekit/get_token";
-
-/// App-service configuration as extra_env.
-fn app_service_env(hs_server_name: &str) -> HashMap<String, String> {
-    HashMap::from([
-        ("LIVEKIT_AS_TOKEN".to_owned(), AS_TOKEN.to_owned()),
-        ("LIVEKIT_HS_TOKEN".to_owned(), HS_TOKEN.to_owned()),
-        (
-            "LIVEKIT_HS_SERVER_NAME".to_owned(),
-            hs_server_name.to_owned(),
-        ),
-    ])
-}
 
 /// Return a valid /rtc/livekit/get_token S-S request body.
 fn get_token_ss_request(user_id: &str, lk_url: &str) -> Value {
@@ -67,8 +53,7 @@ async fn post_get_token_ss(
 #[tokio::test]
 async fn missing_hs_token() {
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env("example.com"),
+        hs_server_name: "example.com".to_owned(),
         ..Default::default()
     })
     .await;
@@ -88,8 +73,7 @@ async fn missing_hs_token() {
 #[tokio::test]
 async fn wrong_hs_token() {
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env("example.com"),
+        hs_server_name: "example.com".to_owned(),
         ..Default::default()
     })
     .await;
@@ -109,8 +93,7 @@ async fn wrong_hs_token() {
 #[tokio::test]
 async fn missing_origin_header() {
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env("example.com"),
+        hs_server_name: "example.com".to_owned(),
         ..Default::default()
     })
     .await;
@@ -130,8 +113,7 @@ async fn missing_origin_header() {
 #[tokio::test]
 async fn missing_url() {
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env("example.com"),
+        hs_server_name: "example.com".to_owned(),
         ..Default::default()
     })
     .await;
@@ -153,8 +135,7 @@ async fn missing_url() {
 #[tokio::test]
 async fn malformed_json() {
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env("example.com"),
+        hs_server_name: "example.com".to_owned(),
         ..Default::default()
     })
     .await;
@@ -169,8 +150,7 @@ async fn malformed_json() {
 #[tokio::test]
 async fn get_instead_of_post() {
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env("example.com"),
+        hs_server_name: "example.com".to_owned(),
         ..Default::default()
     })
     .await;
@@ -195,11 +175,10 @@ async fn success() {
     let sfu = FakeSfu::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         remote_can_publish_homeservers: Some(vec!["*".to_owned()]),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
-        extra_env: app_service_env(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -251,11 +230,10 @@ async fn unlisted_origin_only_subscribes() {
     let sfu = FakeSfu::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         remote_can_publish_homeservers: Some(vec!["someone-else.example.org".to_owned()]),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
-        extra_env: app_service_env(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -291,11 +269,10 @@ async fn empty_remote_can_publish_list_lets_nobody_publish() {
     let sfu = FakeSfu::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         remote_can_publish_homeservers: Some(vec![]),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
-        extra_env: app_service_env(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -322,10 +299,9 @@ async fn unset_remote_can_publish_list_lets_nobody_publish() {
     let sfu = FakeSfu::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
-        extra_env: app_service_env(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -353,11 +329,10 @@ async fn can_publish_data_follows_can_publish() {
     let sfu = FakeSfu::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         remote_can_publish_homeservers: Some(vec![ORIGIN_SERVER.to_owned()]),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
-        extra_env: app_service_env(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -397,9 +372,8 @@ async fn user_not_a_member() {
     hs.set_not_joined("!room:example.com", "@alice:origin.example.org");
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
-        extra_env: app_service_env(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -422,9 +396,8 @@ async fn user_id_domain_mismatch() {
     let hs = FakeHomeserver::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
-        extra_env: app_service_env(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -446,9 +419,8 @@ async fn url_mismatch() {
     let hs = FakeHomeserver::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
-        extra_env: app_service_env(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -476,8 +448,7 @@ async fn unresolvable_cs_api() {
     // No CS API override, so it should fall back to .well-known discovery
     // against the fake homeserver, which doesn't serve it.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env(hs.server_name()),
+        hs_server_name: hs.server_name().to_owned(),
         ..Default::default()
     })
     .await;

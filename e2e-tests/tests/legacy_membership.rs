@@ -4,11 +4,10 @@
 // Please see LICENSE files in the repository root for full details.
 
 use lk_jwt_service_e2e_tests::{
-    AUTH_SERVICE_A_URL, AUTH_SERVICE_B_URL, LIVEKIT_A_SFU_ADDR, LIVEKIT_A_URL, LIVEKIT_B_SFU_ADDR,
-    LiveKitParticipant, M_CALL_ROOM_SLOT_ID, M_CALL_ROOM_SLOT_ID_UNSTABLE, MatrixUser,
-    SYNAPSE_A_CS_API_URL, SYNAPSE_A_SERVER_NAME, SYNAPSE_B_CS_API_URL, assert_stack_is_up,
-    create_and_join_room, get_livekit_token, join_room_via, register_user, request_openid_token,
-    verify_livekit_token_is_usable,
+    AUTH_SERVICE_A_URL, LIVEKIT_A_SFU_ADDR, LIVEKIT_A_URL, LiveKitParticipant, M_CALL_ROOM_SLOT_ID,
+    M_CALL_ROOM_SLOT_ID_UNSTABLE, MatrixUser, SYNAPSE_A_CS_API_URL, SYNAPSE_A_SERVER_NAME,
+    SYNAPSE_B_CS_API_URL, assert_stack_is_up, create_and_join_room, get_livekit_token,
+    join_room_via, register_user, request_openid_token, verify_livekit_token_is_usable,
 };
 
 const MEMBER_ID: &str = "e2e-member";
@@ -201,10 +200,8 @@ fn expect_forbidden(status: reqwest::StatusCode, body: &serde_json::Value) {
     );
 }
 
-// ── Stack A: membership is enforced ──────────────────────────────────────────
-//
-// On stack A, the service is the application service of its only full-access
-// homeserver. Thus, room membership is enforced on the legacy endpoints.
+// Room membership is enforced on the legacy endpoints. The service asks the
+// homeserver that it is the application service of.
 
 // ── /sfu/get ─────────────────────────────────────────────────────────────────
 
@@ -342,15 +339,15 @@ async fn membership_get_token_rejects_non_member() {
     expect_forbidden(status, &body);
 }
 
-/// A user of another homeserver (restricted for stack A's service) who has
-/// joined the room over federation is served: their membership is read
-/// from hs A's room state, which saw the join.
+/// A user of another homeserver who has joined the room over federation is
+/// served. Their membership is read from hs A's room state, which saw the
+/// join.
 #[tokio::test]
 async fn membership_get_token_serves_joined_remote_user() {
     assert_stack_is_up();
 
     // Alice creates (and thus joins) a room on hs A and gets a token first,
-    // which is what creates the LiveKit room a restricted user can join.
+    // which is what creates the LiveKit room a remote user can join.
     let alice = register_user(SYNAPSE_A_CS_API_URL, "alice", "e2e-test-password").await;
     let room_id = create_and_join_room(SYNAPSE_A_CS_API_URL, &alice).await;
     get_livekit_token(
@@ -444,80 +441,4 @@ async fn membership_delegate_delayed_leave_rejects_non_member() {
     .await;
 
     expect_forbidden(status, &body);
-}
-
-// ── Stack B: membership not enforced ─────────────────────────────────────────
-//
-// Stack B's service lists a second full-access homeserver, so its homeserver
-// cannot vouch for every room with a call on its SFU and the legacy
-// endpoints are served on the OpenID token alone, as they were before the
-// check existed.
-
-/// On stack B a non-member gets a token from `/sfu/get`, and the SFU
-/// accepts it.
-#[tokio::test]
-async fn membership_not_enforced_on_stack_b_sfu_get_serves_non_member() {
-    assert_stack_is_up();
-
-    // Alice creates (and thus joins) a room on hs B; Bob never joins it.
-    let alice = register_user(SYNAPSE_B_CS_API_URL, "alice", "e2e-test-password").await;
-    let room_id = create_and_join_room(SYNAPSE_B_CS_API_URL, &alice).await;
-    let bob = register_user(SYNAPSE_B_CS_API_URL, "bob", "e2e-test-password").await;
-
-    let (status, body) = sfu_get(AUTH_SERVICE_B_URL, SYNAPSE_B_CS_API_URL, &bob, &room_id).await;
-
-    let jwt = expect_jwt(status, &body);
-    verify_livekit_token_is_usable(LIVEKIT_B_SFU_ADDR, &jwt).await;
-}
-
-/// On stack B a non-member gets a token from `/get_token`, and the SFU
-/// accepts it.
-#[tokio::test]
-async fn membership_not_enforced_on_stack_b_get_token_serves_non_member() {
-    assert_stack_is_up();
-
-    // Alice creates (and thus joins) a room on hs B; Bob never joins it.
-    let alice = register_user(SYNAPSE_B_CS_API_URL, "alice", "e2e-test-password").await;
-    let room_id = create_and_join_room(SYNAPSE_B_CS_API_URL, &alice).await;
-    let bob = register_user(SYNAPSE_B_CS_API_URL, "bob", "e2e-test-password").await;
-
-    let (status, body) = get_token(AUTH_SERVICE_B_URL, SYNAPSE_B_CS_API_URL, &bob, &room_id).await;
-
-    let jwt = expect_jwt(status, &body);
-    verify_livekit_token_is_usable(LIVEKIT_B_SFU_ADDR, &jwt).await;
-}
-
-/// On stack B a non-member can hand a delayed leave to the service: the
-/// request is accepted on the OpenID token alone.
-#[tokio::test]
-async fn membership_not_enforced_on_stack_b_delegate_delayed_leave_serves_non_member() {
-    assert_stack_is_up();
-
-    // Alice creates (and thus joins) a room on hs B; Bob never joins it, so
-    // he cannot have a delayed event there. The legacy endpoint does not
-    // look the delay_id up when registering the job, so a made-up one shows
-    // the request itself getting through; the job then finds no participant
-    // on the SFU, fails to send the non-existent event and gives up.
-    let alice = register_user(SYNAPSE_B_CS_API_URL, "alice", "e2e-test-password").await;
-    let room_id = create_and_join_room(SYNAPSE_B_CS_API_URL, &alice).await;
-    let bob = register_user(SYNAPSE_B_CS_API_URL, "bob", "e2e-test-password").await;
-
-    let (status, body) = delegate_delayed_leave(
-        AUTH_SERVICE_B_URL,
-        SYNAPSE_B_CS_API_URL,
-        &bob,
-        &room_id,
-        "syd_e2e_non_member",
-    )
-    .await;
-
-    assert!(
-        status.is_success(),
-        "expected the request to be accepted without a membership check, got {status}: {body}"
-    );
-    assert_eq!(
-        body.as_object().map(|o| o.len()),
-        Some(0),
-        "expected an empty response object, got {body}"
-    );
 }

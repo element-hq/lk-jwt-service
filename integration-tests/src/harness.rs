@@ -16,6 +16,10 @@ use std::time::{Duration, Instant};
 pub const LIVEKIT_KEY: &str = "devkey";
 pub const LIVEKIT_SECRET: &str = "devsecret";
 
+/// The application service tokens the service under test is started with.
+pub const APP_SERVICE_AS_TOKEN: &str = "as_token";
+pub const APP_SERVICE_HS_TOKEN: &str = "hs_token";
+
 /// The LIVEKIT_URL the harness defaults to when a test doesn't start a
 /// FakeSfu and pass its URL via ServiceConfig::livekit_url.
 pub const DEFAULT_LK_URL: &str = "ws://127.0.0.1:9";
@@ -52,8 +56,9 @@ fn service_binary() -> PathBuf {
 /// The shell environment that the service is started with.
 #[derive(Default)]
 pub struct ServiceConfig {
-    /// Becomes LIVEKIT_FULL_ACCESS_HOMESERVERS.
-    pub full_access_homeservers: Vec<String>,
+    /// Becomes LIVEKIT_HS_SERVER_NAME which sets the homeserver that the service is
+    /// the application service of.
+    pub hs_server_name: String,
     /// Becomes the value set in LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS. None leaves
     /// variable unset, so the service applies its default.
     pub remote_can_publish_homeservers: Option<Vec<String>>,
@@ -99,10 +104,9 @@ impl Service {
             ("LIVEKIT_KEY".into(), LIVEKIT_KEY.into()),
             ("LIVEKIT_SECRET".into(), LIVEKIT_SECRET.into()),
             ("LIVEKIT_JWT_BIND".into(), format!("127.0.0.1:{port}")),
-            (
-                "LIVEKIT_FULL_ACCESS_HOMESERVERS".into(),
-                cfg.full_access_homeservers.join(","),
-            ),
+            ("LIVEKIT_AS_TOKEN".into(), APP_SERVICE_AS_TOKEN.into()),
+            ("LIVEKIT_HS_TOKEN".into(), APP_SERVICE_HS_TOKEN.into()),
+            ("LIVEKIT_HS_SERVER_NAME".into(), cfg.hs_server_name),
             (
                 "LIVEKIT_INSECURE_SKIP_VERIFY_TLS".into(),
                 "YES_I_KNOW_WHAT_I_AM_DOING".into(),
