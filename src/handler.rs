@@ -186,7 +186,7 @@ pub struct Handler {
     full_access_homeservers: Vec<String>,
     /// Configuration options used for running as an application service.
     app_service_config: AppServiceConfig,
-    /// Whether the standalone endpoints verify room membership through the
+    /// Whether the legacy endpoints verify room membership through the
     /// homeserver.
     verifies_legacy_membership: bool,
     /// Whether issued tokens grant the canUpdateOwnMetadata permission.
@@ -928,7 +928,7 @@ impl Handler {
         Ok(())
     }
 
-    /// Whether the standalone endpoints verify room membership through the
+    /// Whether the legacy endpoints verify room membership through the
     /// homeserver.
     ///
     /// True if we are running as an application service and the configured
@@ -937,7 +937,7 @@ impl Handler {
         self.verifies_legacy_membership
     }
 
-    /// Verifies that `matrix_id` is joined to `room_id` on the standalone endpoints.
+    /// Verifies that `matrix_id` is joined to `room_id` on the legacy endpoints.
     ///
     /// Does nothing if the service isn't configured to perform this check
     /// (see [`Handler::verifies_legacy_membership`]).

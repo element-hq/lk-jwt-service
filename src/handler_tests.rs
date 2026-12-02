@@ -5382,7 +5382,7 @@ async fn test_process_delegate_delayed_leave_cs_malformed_mxid() {
     handler.close().await;
 }
 
-// ── Room membership on the standalone endpoints ───────────────────────────────
+// ── Room membership on the legacy endpoints ───────────────────────────────────
 
 /// What `is_joined` should answer in a membership test.
 #[derive(Clone, Copy)]
@@ -5513,7 +5513,7 @@ fn membership_legacy_request(server: &str, room: &str) -> LegacySfuRequest {
     }
 }
 
-/// The standalone endpoints.
+/// The legacy endpoints.
 #[derive(Clone, Copy, Debug)]
 enum Endpoint {
     Legacy,
@@ -5521,7 +5521,7 @@ enum Endpoint {
     DelegateDelayedLeave,
 }
 
-const STANDALONE_ENDPOINTS: [Endpoint; 3] = [
+const LEGACY_ENDPOINTS: [Endpoint; 3] = [
     Endpoint::Legacy,
     Endpoint::GetToken,
     Endpoint::DelegateDelayedLeave,
@@ -5567,7 +5567,7 @@ const MEMBERSHIP_ROOM: &str = "!testRoom:example.com";
 
 #[tokio::test]
 async fn test_membership_joined_user_is_served() {
-    for endpoint in STANDALONE_ENDPOINTS {
+    for endpoint in LEGACY_ENDPOINTS {
         let probe = Arc::new(MembershipProbe::default());
         let handler = membership_handler_for(&probe, Membership::Joined, true);
         call_endpoint(&handler, endpoint, MEMBERSHIP_ROOM)
@@ -5590,7 +5590,7 @@ async fn test_membership_joined_user_is_served() {
 
 #[tokio::test]
 async fn test_membership_not_joined_is_forbidden_and_creates_nothing() {
-    for endpoint in STANDALONE_ENDPOINTS {
+    for endpoint in LEGACY_ENDPOINTS {
         let probe = Arc::new(MembershipProbe::default());
         let handler = membership_handler_for(&probe, Membership::NotJoined, true);
         let err = call_endpoint(&handler, endpoint, MEMBERSHIP_ROOM)
@@ -5617,7 +5617,7 @@ async fn test_membership_not_joined_is_forbidden_and_creates_nothing() {
 
 #[tokio::test]
 async fn test_membership_check_error_fails_closed_with_502() {
-    for endpoint in STANDALONE_ENDPOINTS {
+    for endpoint in LEGACY_ENDPOINTS {
         let probe = Arc::new(MembershipProbe::default());
         let handler = membership_handler_for(&probe, Membership::Error, true);
         let err = call_endpoint(&handler, endpoint, MEMBERSHIP_ROOM)
@@ -5635,11 +5635,11 @@ async fn test_membership_check_error_fails_closed_with_502() {
 }
 
 /// The configured homeserver not resolving is a deployment problem, not the
-/// client's: the standalone endpoints fail closed with 502 rather than the
+/// client's: the legacy endpoints fail closed with 502 rather than the
 /// resolver's usual 400.
 #[tokio::test]
 async fn test_membership_unresolvable_homeserver_fails_closed_with_502() {
-    for endpoint in STANDALONE_ENDPOINTS {
+    for endpoint in LEGACY_ENDPOINTS {
         let probe = Arc::new(MembershipProbe::default());
         let mut deps = membership_deps(&probe, "@user:example.com", Membership::Unmocked);
         deps.resolve_cs_api_url_fn = Some(Box::new(|_| Err("no .well-known".into())));
@@ -5663,7 +5663,7 @@ async fn test_membership_unresolvable_homeserver_fails_closed_with_502() {
 /// panics) and the OpenID token alone is checked, as before.
 #[tokio::test]
 async fn test_membership_without_app_service_never_calls_is_joined() {
-    for endpoint in STANDALONE_ENDPOINTS {
+    for endpoint in LEGACY_ENDPOINTS {
         let probe = Arc::new(MembershipProbe::default());
         let handler = membership_handler_for(&probe, Membership::Unmocked, false);
         call_endpoint(&handler, endpoint, MEMBERSHIP_ROOM)
@@ -5771,13 +5771,13 @@ async fn test_membership_not_joined_with_delay_id_registers_no_job() {
 /// in, which is every room with a call on this SFU exactly when its users
 /// are the only ones who can create LiveKit rooms. With other full-access
 /// homeservers, a wildcard, or a full-access homeserver that is not the
-/// configured one, the standalone endpoints are served on the OpenID token
+/// configured one, the legacy endpoints are served on the OpenID token
 /// alone, as before.
 #[tokio::test]
 async fn test_membership_skipped_unless_hs_is_the_only_full_access_homeserver() {
-    // example.com is full access, so all standalone endpoints serve its user.
+    // example.com is full access, so all legacy endpoints serve its user.
     for full_access in [&["example.com", "other.com"][..], &["*"][..]] {
-        for endpoint in STANDALONE_ENDPOINTS {
+        for endpoint in LEGACY_ENDPOINTS {
             let probe = Arc::new(MembershipProbe::default());
             let deps = membership_deps(&probe, "@user:example.com", Membership::Unmocked);
             let handler = new_membership_handler(deps, true, full_access);
