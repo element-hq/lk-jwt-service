@@ -11,27 +11,14 @@ authentication, room creation and delegated delayed leave management when needed
 
 As per [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/pull/4195),
 the connection between Matrix Clients and the LiveKit SFU is mediated by the homeserver.
-Homeservers can integrate lk-jwt-service as an application service to serve the
-LiveKit-related endpoints without adopting LiveKit as a dependency in the codebase.
+Homeservers integrate lk-jwt-service as an application service to serve the
+LiveKit-related endpoints without adopting LiveKit as a dependency in their codebase
+(see [Homeserver Wiring](#-homeserver-wiring-application-service)).
 
-For backwards compatibility, the service also supports the deprecated endpoints
-from prior versions of the MSC. These endpoints are the only ones served when
-lk-jwt-service is running in standalone mode, that is, _not_ as an application
-service.
+For backwards compatibility, the service also supports the deprecated legacy endpoints
+from prior versions of the MSC (`/sfu/get`, `/get_token` and `/delegate_delayed_leave`).
 
-> [!CAUTION]
-> Not running as an application service is deprecated and support for it will be removed
-> in future versions. It is strongly recommended to operate the service as an application
-> service.
-
-> [!CAUTION]
-> Fronting more than one homeserver via `LIVEKIT_FULL_ACCESS_HOMESERVERS` is deprecated
-> and will be removed in future versions. This setting only affects the legacy endpoints.
-> It is strongly [recommended](#-room-membership-on-the-standalone-endpoints) to only put
-> the one homeserver that lk-jwt-service was set up as an application service for into
-> `LIVEKIT_FULL_ACCESS_HOMESERVERS`.
-
-Regardless of the above and as outlined in the
+As outlined in the
 [Element Call Self-Hosting Guide](https://github.com/element-hq/element-call/blob/livekit/docs/self_hosting.md),
 you’ll also need:
 
@@ -51,22 +38,21 @@ SFU.
 🛡️ **Manages user access levels** to ensure the proper and secure use of
 infrastructure:
 
-- **Full-access users** — Matrix users from homeservers in the same or related
-  deployment as the MatrixRTC backend. Can trigger automatic LiveKit room
-  creation if needed.
-- **Restricted users** — All other Matrix users. Can join existing LiveKit SFU
+- **Local users** — Matrix users of the homeserver that the service is the
+  application service of (`LIVEKIT_HS_SERVER_NAME`). Can trigger automatic
+  LiveKit room creation if needed.
+- **Remote users** — All other Matrix users. Can join existing LiveKit SFU
   rooms, but cannot auto-create new ones.
 
-🏗️ **Auto-creates LiveKit rooms** for full-access users if they don’t already
+🏗️ **Auto-creates LiveKit rooms** for local users if they don’t already
 exist.
 
 > [!NOTE]
 > This setup ensures resources are used appropriately while still supporting
 > seamless cross-federation MatrixRTC sessions, e.g., video calls. Remote users
-> (not on the same deployment) can join existing rooms, but only full-access
-> (local) users can trigger room creation. The SFU selection algorithm and event
-> ordering ensure that conferences across Matrix federation remain fully
-> functional.
+> (not on the same deployment) can join existing rooms, but only local users
+> can trigger room creation. The SFU selection algorithm and event ordering
+> ensure that conferences across Matrix federation remain fully functional.
 
 ⏰ **Manages delegated delayed leave events** to retain accurate session membership
 even when clients lose connectivity.
@@ -79,7 +65,7 @@ Releases are available
 ### 🐳 From Docker Image
 
 ```shell
-docker run -e LIVEKIT_URL="ws://somewhere" -e LIVEKIT_KEY=devkey -e LIVEKIT_SECRET=secret -e LIVEKIT_FULL_ACCESS_HOMESERVERS=example.com -p 8080:8080 ghcr.io/element-hq/lk-jwt-service:latest
+docker run -e LIVEKIT_URL="ws://somewhere" -e LIVEKIT_KEY=devkey -e LIVEKIT_SECRET=secret -e LIVEKIT_HS_SERVER_NAME=example.com -e LIVEKIT_AS_TOKEN=as_token -e LIVEKIT_HS_TOKEN=hs_token -p 8080:8080 ghcr.io/element-hq/lk-jwt-service:latest
 ```
 
 > **Which tag?** `latest` points at the most recent tagged
@@ -100,7 +86,7 @@ chmod +x lk-jwt-service_linux_amd64
 3. Run locally:
 
 ```shell
-LIVEKIT_URL="ws://somewhere" LIVEKIT_KEY=devkey LIVEKIT_SECRET=secret LIVEKIT_FULL_ACCESS_HOMESERVERS=example.com ./lk-jwt-service_linux_amd64
+LIVEKIT_URL="ws://somewhere" LIVEKIT_KEY=devkey LIVEKIT_SECRET=secret LIVEKIT_HS_SERVER_NAME=example.com LIVEKIT_AS_TOKEN=as_token LIVEKIT_HS_TOKEN=hs_token ./lk-jwt-service_linux_amd64
 ```
 
 ## ⚙️ Configuration
@@ -115,38 +101,32 @@ Set environment variables to configure the service:
 | `LIVEKIT_KEY_FILE`                            | File path with `APIkey: secret` format                        | ⚠️ mutually exclusive with <code>LIVEKIT_{KEY&#124;SECRET}</code>    |         |
 | `LIVEKIT_JWT_BIND`                            | Address to bind the server to, or `/path` for a unix socket   | ❌ No, ⚠️ mutually exclusive with `LIVEKIT_JWT_PORT`  | `:8080` |
 | `LIVEKIT_JWT_PORT`                            | ⚠️ Deprecated Port to bind the server to                      | ❌ No, ⚠️ mutually exclusive with `LIVEKIT_JWT_BIND` |         |
-| `LIVEKIT_FULL_ACCESS_HOMESERVERS`             | Comma-separated list of full-access homeservers (`*` for all — see security note below). Ignored when serving C-S and S-S endpoints as an application service. | ✅ Yes                                               |         |
-| `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`      | Comma-separated list of remote homeservers whose users may publish on the SFU when their token request is relayed over federation (`*` for all, empty for none — see [Publishing from Other Homeservers](#-publishing-from-other-homeservers)). Only used when running as an application service. | ❌ No                                                |         |
+| `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`      | Comma-separated list of remote homeservers whose users may publish on the SFU when their token request is relayed over federation (`*` for all, empty for none — see [Publishing from Other Homeservers](#-publishing-from-other-homeservers)). | ❌ No                                                |         |
 | `LIVEKIT_SANITY_CHECK_INTERVAL_SECONDS`       | Interval (seconds) at which delegated-leave jobs re-check that a connected participant is still on the SFU. Guards against missed SFU webhooks. Unset/`0` disables the sanity check. | ❌ No                                                | `0` (disabled) |
 | `LIVEKIT_CAN_UPDATE_OWN_METADATA`             | When set to `true`, issued tokens grant participants the `canUpdateOwnMetadata` permission, allowing them to update their own name, metadata and attributes. Any other value disables the permission. | ❌ No                                                | `false` |
 | `LIVEKIT_LOG_LEVEL`                           | One of `debug`, `info`, `warn`/`warning`, `error`             | ❌ No                                                | `info` |
 | `LIVEKIT_CS_API_URL_OVERRIDES`                | Comma-separated list of overrides for Client-Server API locations that cannot be inferred using .well-known discovery (e.g. `example.com=matrix-client.example.com`) | ❌ No                                                | |
 | `LIVEKIT_REDIS_URL`                           | Redis connection URL (e.g. `redis://localhost:6379`). When set, service state will be persisted during operation and restored upon service restarts. When unset, the service falls back to an in-memory store. | ❌ No | |
 | `LIVEKIT_REDIS_PASSWORD`                      | Redis password. While the password to Redis can be provided in `LIVEKIT_REDIS_URL`, this allows it to be provided independently. | ❌ No | |
-| `LIVEKIT_AS_TOKEN`                            | The token used for authenticating requests to the homeserver as an application service | ❌ No, ⚠️ Required when running as an application service unless `LIVEKIT_AS_REGISTRATION_FILE` is set | |
-| `LIVEKIT_HS_TOKEN`                            | The token used by the homeserver for authenticating requests to the service as an application service | ❌ No, ⚠️ Required when running as an application service unless `LIVEKIT_AS_REGISTRATION_FILE` is set | |
-| `LIVEKIT_AS_REGISTRATION_FILE`                | Path to an application service registration file containing the application service tokens. Takes precedence over `LIVEKIT_AS_TOKEN` and `LIVEKIT_HS_TOKEN` if specified. | ❌ No ⚠️ Required when running as an application service unless `LIVEKIT_AS_TOKEN` and `LIVEKIT_HS_TOKEN` are set | |
-| `LIVEKIT_HS_SERVER_NAME`                      | When running as an application service, the associated homeserver's server name. The C-S API needs to be resolvable from the server name. | ❌ No, ⚠️ Required when running as an application service | |
+| `LIVEKIT_AS_TOKEN`                            | The token used for authenticating requests to the homeserver as an application service | ✅ Yes, unless `LIVEKIT_AS_REGISTRATION_FILE` is set | |
+| `LIVEKIT_HS_TOKEN`                            | The token used by the homeserver for authenticating requests to the service as an application service | ✅ Yes, unless `LIVEKIT_AS_REGISTRATION_FILE` is set | |
+| `LIVEKIT_AS_REGISTRATION_FILE`                | Path to an application service registration file containing the application service tokens. Takes precedence over `LIVEKIT_AS_TOKEN` and `LIVEKIT_HS_TOKEN` if specified. | ✅ Yes, unless `LIVEKIT_AS_TOKEN` and `LIVEKIT_HS_TOKEN` are set | |
+| `LIVEKIT_HS_SERVER_NAME`                      | The server name of the homeserver that the service is the application service of. The C-S API needs to be resolvable from the server name. | ✅ Yes | |
 
 > [!WARNING]
-> **Restricting room creation** requires two pieces working together:
->
-> 1. `LIVEKIT_FULL_ACCESS_HOMESERVERS` is matched against the requesting
->    user's Matrix server name (origin). Listed origins may trigger
->    LiveKit room creation on your SFU. `*` grants this to *any* user
->    whose homeserver can reach this service; list the Matrix server
->    name(s) of the homeserver(s) you intend to serve.
-> 2. LiveKit SFU [config.yaml](https://github.com/livekit/livekit/blob/7350e9933107ecdea4ada8f8bcb0d6ca78b3f8f7/config-sample.yaml#L170)
->    must **disable auto-create**, otherwise LiveKit SFU will create rooms
->    for any user regardless of what this service decides:
->    ```yaml
->    room:
->      auto_create: false
->    ```
+> **Restricting room creation** requires the LiveKit SFU
+> [config.yaml](https://github.com/livekit/livekit/blob/7350e9933107ecdea4ada8f8bcb0d6ca78b3f8f7/config-sample.yaml#L170)
+> to **disable auto-create**, otherwise the LiveKit SFU will create rooms
+> for any user regardless of what this service decides:
+> ```yaml
+> room:
+>   auto_create: false
+> ```
 
 ## 🏠 Homeserver Wiring (Application Service)
 
-When set up as an application service, the integration depends on
+The service has to be registered as an application service with the homeserver named in
+`LIVEKIT_HS_SERVER_NAME`. The integration depends on
 [MSC4502](https://github.com/matrix-org/matrix-spec-proposals/pull/4502) and
 [MSC4512](https://github.com/matrix-org/matrix-spec-proposals/pull/4512). On Synapse, enable both
 by setting `msc4502_enabled: true` and `msc4512_enabled: true` under `experimental_features`.
@@ -170,7 +150,7 @@ Additionally, request proxying needs to be enabled for the `/rtc/livekit` subpat
 and Server-Server API. This is done via the `io.element.msc4512.proxy_prefix` and
 `io.element.msc4512.proxy_url` properties.
 
-Running as an application service is also what allows the service to manage delegated delayed leave
+The application service registration is also what allows the service to manage delegated delayed leave
 events on behalf of the homeserver's users (see [LiveKit SFU Wiring](#-livekit-sfu-wiring-webhooks)).
 
 Below is an example application service registration file.
@@ -191,13 +171,13 @@ io.element.msc4512.proxy_prefix: "rtc/livekit" # Proxy /rtc/livekit requests on 
 io.element.msc4512.proxy_url: "http://127.0.0.1:1234" # Forward proxied requests to this URL
 ```
 
-## 🔒 Room Membership on the Standalone Endpoints
+## 🔒 Room Membership on the Legacy Endpoints
 
 The endpoints that Synapse proxies (`/_matrix/client/(unstable/io.element.msc4195|v1)/rtc/livekit/…`) verify that the
-requesting user is joined to the room. The standalone endpoints `/sfu/get`, `/get_token` and `/delegate_delayed_leave`,
-however, only apply this check when the service runs as an application service **and** `LIVEKIT_FULL_ACCESS_HOMESERVERS`
-names only the configured homeserver. Otherwise, with several full-access homeservers or `*`, sessions may exist in
-rooms the application service's homeserver doesn't know about which makes it impossible to verify room membership.
+requesting user is joined to the room. The legacy endpoints `/sfu/get`, `/get_token` and `/delegate_delayed_leave`
+apply the same check by asking the configured homeserver, for its own users as well as for users of other homeservers.
+On these endpoints, only local users, those of the configured homeserver, may publish, trigger LiveKit room creation
+and delegate delayed leaves. Remote users get a token for subscribing to existing LiveKit rooms only.
 
 This needs `experimental_features.msc4502_enabled: true` on Synapse and the
 `urn:matrix:client:io.element.msc4502:rooms:is_joined` scope in the registration file (see
@@ -247,12 +227,6 @@ webhook:
 >   disconnects and therefore cannot send the delegated leave event. The
 >   `LIVEKIT_SANITY_CHECK_INTERVAL_SECONDS` pull-based fallback partially
 >   mitigates this.
-
-> [!IMPORTANT]
-> Delegated delayed leave handling also requires running as an application service.
-> The [MSC4140](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4140-delayed-events-futures.md)
-> endpoints that restart and send a delayed event are authenticated and
-> scoped to the user who scheduled it.
 
 ## 🔒 Transport Layer Security (TLS) Setup Using a Reverse Proxy
 
@@ -372,9 +346,13 @@ LIVEKIT_URL="wss://matrix-rtc.m.localhost/livekit/sfu" \
 LIVEKIT_KEY=devkey \
 LIVEKIT_SECRET=secret \
 LIVEKIT_JWT_PORT=6080 \
-LIVEKIT_FULL_ACCESS_HOMESERVERS=synapse.m.localhost \
+LIVEKIT_HS_SERVER_NAME=synapse.m.localhost \
+LIVEKIT_AS_REGISTRATION_FILE=/path/to/app-service-registration.yaml \
 cargo run
 ```
+
+The homeserver needs to load the same application service registration file, see
+[Homeserver Wiring](#-homeserver-wiring-application-service).
 
 #### 🔨 Build from source
 
