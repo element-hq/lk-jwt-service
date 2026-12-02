@@ -34,7 +34,7 @@ Only Synapse and the SFU need to be public, plus lk-jwt-service's
 - **Check `/rtc/transports`.**
   `curl -H "Authorization: Bearer <token>" https://<homeserver>/_matrix/client/v1/rtc/transports`.
   An empty list means `matrix_rtc.transports` isn't configured.
-- **Only older clients are affected?** They ask
+- **Only older clients are affected?** They query the unstable endpoint
   `/_matrix/client/unstable/org.matrix.msc4143/rtc/transports` instead.
   Synapse serves it in addition to the stable endpoint, but only with
   `experimental_features.msc4143_enabled`. See
