@@ -39,8 +39,8 @@ Only Synapse and the SFU need to be public, plus lk-jwt-service's
   Synapse serves it in addition to the stable endpoint, but only with
   `experimental_features.msc4143_enabled`. See
   [Supporting older clients](deployment.md#supporting-older-clients).
-- Check that Synapse is at least 1.165.0. Older versions don't know the
-  `m.livekit` type.
+- Ensure that you're using at least version 1.165.0 of Synapse. Older versions
+  don't support the stable transport type `m.livekit`.
 
 ## Token requests fail
 
