@@ -1268,8 +1268,8 @@ impl Handler {
         let lk_room_alias =
             livekit_room_alias_for(&req.room_id, map_to_stable_m_call_slot_id(&req.slot_id));
 
-        // Federated participants may publish unless the operator restricts
-        // remote publishing to other homeservers.
+        // Federated participants only subscribe unless the operator allows
+        // remote publishing for their homeserver.
         let can_publish = self.may_publish_remotely(origin_header);
         let token = self.get_join_token_or_internal_error(
             &lk_room_alias,

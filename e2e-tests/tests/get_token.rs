@@ -156,7 +156,8 @@ async fn get_token_remote_sfu_succeeds() {
 }
 
 /// A remote user's token only grants subscribe rights when the SFU's service
-/// has remote publishing switched off, as stack A's has.
+/// has remote publishing switched off, which is the default that stack A
+/// runs with.
 #[tokio::test]
 async fn get_token_remote_sfu_cannot_publish() {
     assert_stack_is_up();
@@ -209,9 +210,10 @@ async fn get_token_remote_sfu_cannot_publish() {
     );
 }
 
-/// A remote user's token grants publish rights by default.
+/// A remote user's token grants publish rights when the SFU's service has
+/// remote publishing switched on, as stack B's has.
 #[tokio::test]
-async fn get_token_remote_sfu_can_publish_by_default() {
+async fn get_token_remote_sfu_can_publish_when_allowed() {
     assert_stack_is_up();
 
     // Bob creates (and thus joins) a room on his own homeserver (hs B) and
