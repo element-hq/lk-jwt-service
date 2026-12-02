@@ -49,7 +49,7 @@ Only Synapse and the SFU need to be public, plus lk-jwt-service's
 | `404 M_UNRECOGNIZED` from Synapse on `/rtc/livekit/get_token` | Synapse doesn't forward the request: the registration file isn't loaded, `msc4512_enabled` is off, or `io.element.msc4512.proxy_prefix` is missing. |
 | `502` from Synapse | Synapse can't reach `io.element.msc4512.proxy_url`. |
 | ``The request `url` does not match this service's LiveKit URL`` | `url` in `matrix_rtc.transports` isn't exactly `LIVEKIT_URL`. Compare the strings, including the scheme and trailing slash. |
-| `401 M_UNKNOWN_TOKEN` / `Unrecognised homeserver access token` | `hs_token` in Synapse's copy of the registration differs from the service's. |
+| `401 M_UNKNOWN_TOKEN` / `Unrecognised homeserver access token` | `hs_token` in Synapse's copy of the app service registration file differs from the service's. |
 | `Unable to verify room membership` | The service couldn't ask Synapse: check `msc4502_enabled`, the `io.element.msc4502.scopes` entry, and that the service can reach Synapse's Client-Server API: at the URL from `.well-known` of `LIVEKIT_HS_SERVER_NAME`, or the one set in `LIVEKIT_CS_API_URL_OVERRIDES`. |
 | `Unable to resolve client-server API` | `.well-known` discovery of `LIVEKIT_HS_SERVER_NAME` failed. Set `LIVEKIT_CS_API_URL_OVERRIDES`. |
 | `The request could not be authorised.` (403) | Working as intended if the user isn't in the room. Otherwise check membership as above. |
