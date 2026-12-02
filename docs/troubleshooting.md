@@ -7,7 +7,7 @@ between two components:
 | From | To | Used for | If it's broken |
 |---|---|---|---|
 | Clients | Synapse | `/rtc/transports`, token requests, delayed event delegation | Clients don't offer calls. |
-| Synapse | lk-jwt-service (`proxy_url`) | forwarded `/rtc/livekit/*` requests | `502` or `404` on token requests. |
+| Synapse | lk-jwt-service (`proxy_url`) | forwarded `/rtc/livekit/*` requests | `502` or `404` on token or delayed event delegation requests. |
 | lk-jwt-service | Synapse Client-Server API | membership checks, delayed events, federation relay | `Unable to verify room membership`; participants linger. |
 | lk-jwt-service | SFU (`LIVEKIT_URL`) | creating LiveKit rooms | `Unable to create room on SFU`. |
 | SFU | lk-jwt-service (`/sfu_webhook`) | participant events | Participants stay in the call after they've left. |
