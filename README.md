@@ -56,8 +56,8 @@ sequenceDiagram
 - [Troubleshooting](docs/troubleshooting.md)
 
 **Reference**
-- [Configuration](docs/configuration.md): all environment variables and the
-  registration file
+- [Configuration](docs/configuration.md): all environment variables and the app
+  service registration file
 
 **Background**
 - [How it works](docs/how-it-works.md): components, request flows, the
