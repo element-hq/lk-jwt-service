@@ -521,14 +521,12 @@ impl DelayedEventJob {
         *self.state.lock().unwrap()
     }
 
-    /// The application-service identity to assert on outbound C-S requests, if any.
-    fn identity_assertion(&self) -> Option<AppServiceIdentity<'_>> {
-        (!self.as_token.is_empty() && !self.params.owner_user_id.is_empty()).then(|| {
-            AppServiceIdentity {
-                as_token: &self.as_token,
-                user_id: &self.params.owner_user_id,
-            }
-        })
+    /// The application-service identity to assert on outbound C-S requests.
+    fn identity_assertion(&self) -> AppServiceIdentity<'_> {
+        AppServiceIdentity {
+            as_token: &self.as_token,
+            user_id: &self.params.owner_user_id,
+        }
     }
 
     fn set_state(&self, state: DelayEventState) {
@@ -1270,7 +1268,7 @@ pub(crate) mod test_support {
             cs_api_url: &CsApiUrl,
             delay_id: &str,
             action: DelayEventAction,
-            _identity: Option<AppServiceIdentity<'_>>,
+            _identity: AppServiceIdentity<'_>,
         ) -> Result<u16, ActionError> {
             (self.exec)(cs_api_url, delay_id, action)
         }
@@ -2036,12 +2034,13 @@ mod tests {
             _cs_api_url: &CsApiUrl,
             _delay_id: &str,
             action: DelayEventAction,
-            identity: Option<AppServiceIdentity<'_>>,
+            identity: AppServiceIdentity<'_>,
         ) -> Result<u16, ActionError> {
-            let (as_token, user_id) = identity
-                .map(|i| (i.as_token.to_owned(), i.user_id.to_owned()))
-                .unwrap_or_default();
-            self.calls.lock().unwrap().push((action, as_token, user_id));
+            self.calls.lock().unwrap().push((
+                action,
+                identity.as_token.to_owned(),
+                identity.user_id.to_owned(),
+            ));
             Ok(200)
         }
     }

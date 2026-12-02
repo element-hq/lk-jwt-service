@@ -400,6 +400,20 @@ impl Handler {
                             continue;
                         }
 
+                        // Jobs without an owner stem from previous versions that could
+                        // run without being an application service. Their delayed events
+                        // can't be managed without asserting the owner's identity, so we
+                        // delete them from the store.
+                        if stored_job.params.owner_user_id.is_empty() {
+                            warn!(room = %key.room, lk_id = %key.identity,
+                                "Handler: discarding stored job without an owner");
+                            if let Err(err) = store.delete_job(&key).await {
+                                error!(key = ?key, err = %err,
+                                    "Handler: failed to delete stored job without an owner");
+                            }
+                            continue;
+                        }
+
                         // Create a new job. Job creation shouldn't emit
                         // temporary errors. So if we've failed here, just
                         // delete the job from the store.

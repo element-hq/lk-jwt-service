@@ -131,9 +131,9 @@ impl Deps for HandlerTestDeps {
         cs_api_url: &CsApiUrl,
         delay_id: &str,
         action: DelayEventAction,
-        identity: Option<AppServiceIdentity<'_>>,
+        identity: AppServiceIdentity<'_>,
     ) -> Result<u16, ActionError> {
-        let (as_token, user_id) = identity.map_or(("", ""), |i| (i.as_token, i.user_id));
+        let (as_token, user_id) = (identity.as_token, identity.user_id);
         match &self.execute_delayed_event_action_fn {
             Some(f) => f(cs_api_url, delay_id, action, as_token, user_id),
             None => panic!("execute_delayed_event_action not mocked in HandlerTestDeps"),
@@ -201,8 +201,7 @@ fn execute_delayed_event_action_ok() -> Option<ExecuteDelayedEventActionFn> {
     Some(Box::new(|_, _, _, _, _| Ok(200)))
 }
 
-/// The (as_token, user_id) of the first delayed-event management call, both
-/// empty for an unauthenticated call.
+/// The (as_token, user_id) of the first delayed-event management call.
 type CapturedAuth = Arc<Mutex<Option<(String, String)>>>;
 
 /// An execute_delayed_event_action mock that records the authentication of
@@ -1707,7 +1706,7 @@ async fn test_handler_restore_resumes_saved_job() {
                     delay_timeout: Duration::from_secs(30),
                     livekit_room: room.clone(),
                     livekit_identity: identity.clone(),
-                    owner_user_id: String::new(),
+                    owner_user_id: "@user:example.com".into(),
                 },
                 restarted_at: Utc::now(),
             },
@@ -1790,7 +1789,7 @@ async fn test_handler_restore_purges_expired_jobs() {
                     delay_timeout: Duration::from_secs(1),
                     livekit_room: room.clone(),
                     livekit_identity: identity.clone(),
-                    owner_user_id: String::new(),
+                    owner_user_id: "@user:example.com".into(),
                 },
                 restarted_at: Utc::now() - chrono::Duration::seconds(2),
             },
@@ -1803,6 +1802,51 @@ async fn test_handler_restore_purges_expired_jobs() {
     let handler = new_handler_with(HandlerTestDeps::default(), Some(store.clone()));
 
     // Wait for startup recovery to complete; our job should have been deleted
+    // from the store.
+    wait_recovery_done(&handler).await;
+    let jobs = store
+        .all_jobs()
+        .await
+        .expect("could not load jobs from store");
+    assert_eq!(jobs.len(), 0, "expected 0 jobs in the store");
+    handler.close().await;
+}
+
+/// Jobs stored without an owner can't be managed through identity assertion
+/// and are dropped on recovery.
+#[tokio::test]
+async fn test_handler_restore_discards_jobs_without_owner() {
+    // Set up the store with an unexpired job that has no owner.
+    let room = LiveKitRoomAlias("test-room".into());
+    let identity = LiveKitIdentity("@user:example.com".into());
+    let key = JobKey {
+        room: room.clone(),
+        identity: identity.clone(),
+    };
+    let store = new_in_memory_store();
+    store
+        .save_job(
+            &key,
+            &StoredJob {
+                params: DelayedEventJobParams {
+                    delay_id: "ownerless-delay-id".into(),
+                    server_name: "example.com".into(),
+                    delay_timeout: Duration::from_secs(30),
+                    livekit_room: room.clone(),
+                    livekit_identity: identity.clone(),
+                    owner_user_id: String::new(),
+                },
+                restarted_at: Utc::now(),
+            },
+        )
+        .await
+        .unwrap();
+
+    // The default (un-mocked) deps panic when participant_exists or
+    // execute_delayed_event_action are called — verifying neither happens.
+    let handler = new_handler_with(HandlerTestDeps::default(), Some(store.clone()));
+
+    // Wait for startup recovery to complete. Our job should have been deleted
     // from the store.
     wait_recovery_done(&handler).await;
     let jobs = store
