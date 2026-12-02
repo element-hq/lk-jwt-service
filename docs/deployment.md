@@ -13,10 +13,10 @@ Already running lk-jwt-service? See
 | Component | Reachable from | Notes |
 |---|---|---|
 | LiveKit SFU | the internet | WebSocket signalling over TLS (e.g. `wss://matrix-rtc.example.com`) and media ports (UDP, TCP). |
-| lk-jwt-service | Synapse and the SFU | Not public. |
+| lk-jwt-service | Synapse and the SFU | Not public. Needs to reach Synapse's Client-Server API and the SFU. |
 | Synapse | the internet | Gains the `/rtc/transports` and `/rtc/livekit/*` endpoints. |
 
-Steps 1–6 set this up. Many clients in use today still need a little more:
+Steps 1–5 set this up. Many clients in use today still need a little more:
 walk through [Supporting older clients](#supporting-older-clients) as well for
 now.
 
@@ -58,7 +58,7 @@ webhook:
 ```
 
 - **`room.auto_create: false` is required**, so that only lk-jwt-service
-  creates rooms. See [Security](security.md#room-creation).
+  creates LiveKit rooms. See [Security](security.md#livekit-room-creation).
 - **The webhook** is needed for [delegated leave events](how-it-works.md#leaving-a-call-delegated-leave-events).
   Its URL only has to be reachable from the SFU, not from the internet.
 - Put the SFU's WebSocket port behind your TLS reverse proxy (e.g.
@@ -84,7 +84,7 @@ namespaces:
 url: null
 io.element.msc4502.scopes: ["urn:matrix:client:io.element.msc4502:rooms:is_joined"]
 io.element.msc4512.proxy_prefix: "rtc/livekit"
-io.element.msc4512.proxy_url: "http://lk-jwt-service:8080"   # reachable from Synapse
+io.element.msc4512.proxy_url: "http://lk-jwt-service:8080"   # lk-jwt-service, as reachable from Synapse
 ```
 
 Copy it as is, apart from the tokens and `proxy_url`. What each field does
@@ -109,8 +109,11 @@ docker run -p 8080:8080 \
 ```
 
 **`LIVEKIT_URL` must be the SFU's public URL and exactly the same string as
-`url` in Synapse's transports** (step 4). Requests with a different URL are
-rejected.
+`url` in Synapse's transports** ([step 4](#4-configure-synapse)).
+
+**`LIVEKIT_HS_SERVER_NAME` is your Matrix domain**, the `server_name` from
+Synapse's `homeserver.yaml` (as in `@alice:example.com`), not the host Synapse
+runs on.
 
 If Synapse is on the same internal network, let the service reach it directly
 with `LIVEKIT_CS_API_URL_OVERRIDES=example.com=http://synapse:8008`. Otherwise
@@ -151,7 +154,7 @@ max_event_delay_duration: 24h
 `/_matrix/client/v1/rtc/transports`. With an `m.livekit` transport, clients
 request tokens through Synapse, as described in
 [How it works](how-it-works.md#joining-a-call). Its `url` must be identical
-to `LIVEKIT_URL` (step 3), including the scheme and any trailing slash. See the
+to `LIVEKIT_URL` ([step 3](#3-run-lk-jwt-service)), including the scheme and any trailing slash. See the
 [Synapse documentation](https://element-hq.github.io/synapse/latest/usage/configuration/config_documentation.html#matrix_rtc)
 for all options.
 
@@ -161,20 +164,7 @@ limits suited to calls. These are covered in the
 
 Restart Synapse after changing the configuration.
 
-## 5. Networking
-
-| From | To | Why |
-|---|---|---|
-| Synapse | lk-jwt-service (`proxy_url`) | forwarded `/rtc/livekit/*` requests |
-| lk-jwt-service | Synapse Client-Server API | membership checks, delayed events, federation relay |
-| lk-jwt-service | SFU (`LIVEKIT_URL`) | creating LiveKit rooms |
-| SFU | lk-jwt-service (`/sfu_webhook`) | participant events |
-| Clients | SFU | signalling and media |
-
-None of these require lk-jwt-service to be public. Only the SFU is, behind
-your TLS reverse proxy (step 1).
-
-## 6. Verify
+## 5. Verify
 
 1. **lk-jwt-service is up.** `curl http://lk-jwt-service:8080/healthz`
    returns `200`. The Docker image has a built-in health check.

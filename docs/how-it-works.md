@@ -32,7 +32,9 @@ API and the extensions below. You register it with the homeserver through a
 lk-jwt-service uses this for three things:
 
 1. **Receiving requests.** Clients don't call lk-jwt-service directly. They
-   call their homeserver, which forwards the LiveKit endpoints to the service
+   call their homeserver, which forwards the LiveKit endpoints of the
+   Client-Server API to the service, and those of the Server-Server API for
+   requests from other homeservers
    ([MSC4512](https://github.com/matrix-org/matrix-spec-proposals/pull/4512)).
 2. **Checking membership.** Before issuing a token, the service asks the
    homeserver whether the user is in the room, without joining any room
@@ -57,7 +59,7 @@ sequenceDiagram
     H-->>C: m.livekit transport with the SFU url
     C->>H: POST /_matrix/client/v1/rtc/livekit/get_token
     H->>J: forwarded (application service)
-    J->>H: is the user joined to the room?
+    J->>H: is the user joined to the Matrix room?
     H-->>J: yes
     J->>S: create LiveKit room (if missing)
     J-->>H: token
@@ -76,7 +78,8 @@ sequenceDiagram
    the homeserver or lk-jwt-service.
 
 Only lk-jwt-service creates LiveKit rooms. That's why the SFU must have
-`auto_create` disabled: otherwise anyone holding a token could create rooms.
+`auto_create` disabled: otherwise anyone holding a token could create LiveKit
+rooms.
 
 ## Joining a call on another homeserver's SFU
 
@@ -99,13 +102,14 @@ sequenceDiagram
     J->>H: relay over federation
     H->>RH: POST /_matrix/federation/v1/rtc/livekit/get_token
     RH->>RJ: forwarded
-    RJ->>RH: are the remote homeserver and the user in the room?
+    RJ->>RH: are the user and one of your users<br/>in the Matrix room?
     RJ-->>C: token (back along the same path)
     C->>RS: connect
 ```
 
-The remote lk-jwt-service checks room membership, so it only issues tokens to
-users who share a room with its homeserver.
+The remote lk-jwt-service checks Matrix room membership: it only issues
+tokens to users who share the Matrix room with at least one of its
+homeserver's users.
 
 ### Joining calls when your homeserver has no MatrixRTC backend
 
@@ -125,14 +129,12 @@ publishes on that SFU.
   and listen by default; operators allow publishing with
   `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`. See
   [Remote publishing](security.md#remote-publishing).
-- **The relaying homeserver must support it** without running lk-jwt-service
-  itself. Synapse does from 1.167.0
+- **The homeserver without a MatrixRTC backend must pass the request on.**
+  Synapse does this by itself from 1.167.0, without lk-jwt-service
   ([synapse#20569](https://github.com/element-hq/synapse/pull/20569)).
 
 This is a best-effort fallback, not a substitute for your own deployment.
-Whether it works depends on the remote operator's policy. For how clients
-pick SFUs, see the
-[Element Call documentation](https://github.com/element-hq/element-call/tree/main/docs).
+Whether it works depends on the remote operator's policy.
 
 ## Leaving a call: delegated leave events
 
@@ -205,9 +207,9 @@ unstable implementations to the final ones. Two things change on the way:
 | Term | Meaning |
 |---|---|
 | **SFU** | Selective Forwarding Unit: a media server that forwards each participant's audio and video to the others. Here: LiveKit. |
-| **Transport** | An entry in `matrix_rtc.transports` telling clients which SFU to use and how. `m.livekit` is the current type; `livekit` is the deprecated one older clients understand. |
-| **Application service** | A program registered with a homeserver that may act on its behalf. |
-| **Slot** | A call in a room (e.g. `m.call#room`). Each slot maps to one LiveKit room on the SFU. |
+| **MatrixRTC transport** | How participants exchange media, e.g. through a LiveKit SFU. The homeserver advertises its transports on `/rtc/transports`, configured in Synapse's `matrix_rtc.transports`. `m.livekit` is the current type; `livekit` is the deprecated one older clients understand. |
+| **Application service** | A program registered with a homeserver that extends its functionality. |
+| **MatrixRTC slot** | Where a MatrixRTC session takes place in a Matrix room, e.g. `m.call#room` for the room's call. Each slot maps to one LiveKit room on the SFU. |
 | **Local user** | A user of the homeserver lk-jwt-service is registered with. Local users may always publish, cause LiveKit rooms to be created, and can have their delayed leave events managed. |
 | **Remote user** | A user of another homeserver whose token request is relayed over federation. |
 | **Delayed event** | An event the homeserver sends automatically after a timeout unless it's postponed (MSC4140). |

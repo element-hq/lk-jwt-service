@@ -1,7 +1,7 @@
 # lk-jwt-service
 
 **lk-jwt-service adds MatrixRTC support with a [LiveKit](https://livekit.io)
-SFU to your homeserver**, enabling voice and video calls such as Element Call.
+SFU to your homeserver**, enabling voice and video calls such as [Element Call](https://github.com/element-hq/element-call).
 It runs as an application service next to your
 homeserver and serves the LiveKit endpoints of the Matrix Client-Server and
 Server-Server API
@@ -38,8 +38,9 @@ sequenceDiagram
 - 🔑 **Issues LiveKit access tokens** for users who are in the Matrix room of
   the call, including users of other homeservers whose requests arrive over
   federation.
-- 🏗️ **Creates LiveKit rooms** on your SFU, so the SFU itself never has to
-  create rooms on request.
+- 🏗️ **Creates LiveKit rooms** on your SFU, one per
+  [MatrixRTC slot](docs/how-it-works.md#glossary), so the SFU itself
+  never has to create them on request.
 - 🛡️ **Controls access**: checks room membership on every request and decides
   who may publish.
 - ⏰ **Keeps call memberships accurate**: when a participant drops off the SFU,
@@ -61,7 +62,7 @@ sequenceDiagram
 **Background**
 - [How it works](docs/how-it-works.md): components, request flows, the
   fallback for homeservers without a MatrixRTC backend, glossary
-- [Security](docs/security.md): room creation, membership checks, remote
+- [Security](docs/security.md): LiveKit room creation, membership checks, remote
   publishing
 
 **Contributing**

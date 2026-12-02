@@ -1,8 +1,22 @@
 # Troubleshooting
 
 Start with the logs of lk-jwt-service (`LIVEKIT_LOG_LEVEL=debug` for more
-detail), Synapse and LiveKit. [How it works](how-it-works.md) shows which
-component talks to which; most problems are one broken link there.
+detail), Synapse and LiveKit. Most problems are one broken connection between
+the components:
+
+| From | To | Used for | If it's broken |
+|---|---|---|---|
+| Clients | Synapse | `/rtc/transports`, token requests | Clients don't offer calls. |
+| Synapse | lk-jwt-service (`proxy_url`) | forwarded `/rtc/livekit/*` requests | `502` or `404` on token requests. |
+| lk-jwt-service | Synapse Client-Server API | membership checks, delayed events, federation relay | `Unable to verify room membership`; participants linger. |
+| lk-jwt-service | SFU (`LIVEKIT_URL`) | creating LiveKit rooms | `Unable to create room on SFU`. |
+| SFU | lk-jwt-service (`/sfu_webhook`) | participant events | Participants stay in the call after they've left. |
+| Clients | SFU | signalling and media | Token issued, but no audio or video. |
+
+Only Synapse and the SFU need to be public, plus lk-jwt-service's
+`/livekit/jwt` route if you
+[support older clients](deployment.md#supporting-older-clients).
+[How it works](how-it-works.md) explains the flows.
 
 ## The service doesn't start
 
@@ -18,8 +32,12 @@ component talks to which; most problems are one broken link there.
 
 - **Check `/rtc/transports`.**
   `curl -H "Authorization: Bearer <token>" https://<homeserver>/_matrix/client/v1/rtc/transports`.
-  An empty list means `matrix_rtc.transports` isn't configured. Older clients
-  use the unstable endpoint, which needs `experimental_features.msc4143_enabled`.
+  An empty list means `matrix_rtc.transports` isn't configured.
+- **Only older clients are affected?** They ask
+  `/_matrix/client/unstable/org.matrix.msc4143/rtc/transports` instead.
+  Synapse serves it in addition to the stable endpoint, but only with
+  `experimental_features.msc4143_enabled`. See
+  [Supporting older clients](deployment.md#supporting-older-clients).
 - Check that Synapse is at least 1.165.0. Older versions don't know the
   `m.livekit` type.
 
@@ -31,25 +49,36 @@ component talks to which; most problems are one broken link there.
 | `502` from Synapse | Synapse can't reach `io.element.msc4512.proxy_url`. |
 | ``The request `url` does not match this service's LiveKit URL`` | `url` in `matrix_rtc.transports` isn't exactly `LIVEKIT_URL`. Compare the strings, including the scheme and trailing slash. |
 | `401 M_UNKNOWN_TOKEN` / `Unrecognised homeserver access token` | `hs_token` in Synapse's copy of the registration differs from the service's. |
-| `Unable to verify room membership` | The service couldn't ask Synapse: check `msc4502_enabled`, the `io.element.msc4502.scopes` entry, and that the service can reach Synapse (`LIVEKIT_CS_API_URL_OVERRIDES`). |
+| `Unable to verify room membership` | The service couldn't ask Synapse: check `msc4502_enabled`, the `io.element.msc4502.scopes` entry, and that the service can reach Synapse's Client-Server API: at the URL from `.well-known` of `LIVEKIT_HS_SERVER_NAME`, or the one set in `LIVEKIT_CS_API_URL_OVERRIDES`. |
 | `Unable to resolve client-server API` | `.well-known` discovery of `LIVEKIT_HS_SERVER_NAME` failed. Set `LIVEKIT_CS_API_URL_OVERRIDES`. |
 | `The request could not be authorised.` (403) | Working as intended if the user isn't in the room. Otherwise check membership as above. |
 | `Unable to create room on SFU` | The service can't reach the SFU's API at `LIVEKIT_URL` (as `https://…`), or the API key and secret don't match the SFU's. |
 
 ## Users of other homeservers can't join
 
-- Room membership: your homeserver must be in the room.
-- Federation must work between the two homeservers, and both need to forward
-  `/rtc/livekit/*` (the S-S endpoint on the SFU's side).
-- They can join but not send audio or video: that's the default. To change
-  it, set `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`. See [Remote publishing](security.md#remote-publishing).
+- **`403` right after they joined the room.** The service checks membership
+  against your homeserver's view of the room, and their join may not have
+  reached your homeserver over federation yet. This resolves itself once
+  federation catches up.
+- **`403` otherwise.** At least one of your users must be in the room, and
+  your homeserver must see the remote user as joined.
+- **Federation** must work between the two homeservers. Their homeserver
+  relays the token request to yours: it needs its own lk-jwt-service, or
+  Synapse ≥ 1.167.0, which relays by itself.
+- **Their homeserver has no SFU, and they can join but not send audio or
+  video.** They're using the
+  [fallback](how-it-works.md#joining-calls-when-your-homeserver-has-no-matrixrtc-backend)
+  to publish on your SFU, which you don't allow by default. To allow it, set
+  `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`. See
+  [Remote publishing](security.md#remote-publishing).
 
 ## Participants stay in the call after they've left
 
 Delegated leave events aren't working.
 
-- **Webhook.** The SFU's `webhook.urls` must reach `/sfu_webhook` on the
-  service, and `webhook.api_key` must be `LIVEKIT_KEY`. Look for
+- **Webhook.** In the SFU's configuration (`livekit.yaml`), `webhook.urls`
+  must reach `/sfu_webhook` on the service, and `webhook.api_key` must be
+  `LIVEKIT_KEY`. Look for
   `SFU webhook error` in the service's log.
 - **Delayed events.** Synapse needs `max_event_delay_duration`.
 - **Several services, one SFU.** List every service in `webhook.urls`. All of

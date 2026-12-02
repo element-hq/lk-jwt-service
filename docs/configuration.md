@@ -17,16 +17,15 @@ LIVEKIT_AS_REGISTRATION_FILE=/run/secrets/lk-jwt-service-registration.yaml
 
 Public WebSocket URL of the LiveKit SFU, e.g. `wss://matrix-rtc.example.com`.
 
-Requests for any other URL are rejected, so it must be exactly the same string
-as `url` in Synapse's `matrix_rtc.transports`, including the scheme and any
-trailing slash. The service also uses it to reach the SFU's API (as
-`https://…`).
+It must be exactly the same string as `url` in Synapse's
+`matrix_rtc.transports`, including the scheme and any trailing slash. The
+service also uses it to reach the SFU's API (as `https://…`).
 
 ### `LIVEKIT_KEY` and `LIVEKIT_SECRET`
 
-The LiveKit API key and secret. The service signs tokens with them and
-verifies the SFU's webhooks, so the key must also be the SFU's
-`webhook.api_key`.
+A key and secret from `keys` in the LiveKit SFU's configuration
+(`livekit.yaml`). The service signs tokens with them and verifies the SFU's
+webhooks, so set `webhook.api_key` in `livekit.yaml` to the same key.
 
 Instead of the values, you can give files containing them with
 `LIVEKIT_KEY_FROM_FILE` and `LIVEKIT_SECRET_FROM_FILE`, or a single file
@@ -36,7 +35,9 @@ precedence over the other variables.
 ### `LIVEKIT_HS_SERVER_NAME`
 
 Server name of the homeserver the service is registered with, e.g.
-`example.com`. The service finds the homeserver's Client-Server API through
+`example.com`: your Matrix domain, as in `server_name` in Synapse's
+`homeserver.yaml` and in user IDs like `@alice:example.com`. It's not
+necessarily the host Synapse runs on, such as `matrix.example.com`. The service finds the homeserver's Client-Server API through
 `.well-known`, unless you set it in
 [`LIVEKIT_CS_API_URL_OVERRIDES`](#livekit_cs_api_url_overrides).
 
@@ -54,8 +55,9 @@ The service doesn't start without the tokens and `LIVEKIT_HS_SERVER_NAME`.
 
 The registration file is how a homeserver learns about an
 [application service](https://spec.matrix.org/v1.19/application-service-api/#registration).
-Synapse loads it through `app_service_config_files`, and lk-jwt-service reads
-the same file. Copy this one, apart from the tokens and `proxy_url`:
+Synapse loads it through `app_service_config_files`. lk-jwt-service can read
+the tokens from the same file, if you point `LIVEKIT_AS_REGISTRATION_FILE` at
+it. Copy this one, apart from the tokens and `proxy_url`:
 
 ```yaml
 id: lk-jwt-service
@@ -89,8 +91,9 @@ io.element.msc4512.proxy_url: "http://lk-jwt-service:8080"
   `/_matrix/client/…/rtc/livekit/*` and `/_matrix/federation/…/rtc/livekit/*`
   to the service ([MSC4512](https://github.com/matrix-org/matrix-spec-proposals/pull/4512)).
   Needs `msc4512_enabled` in Synapse.
-- **`io.element.msc4512.proxy_url`**: the service's address as reachable from
-  the homeserver.
+- **`io.element.msc4512.proxy_url`**: where the homeserver reaches
+  lk-jwt-service itself, i.e. the address it listens on (`LIVEKIT_JWT_BIND`,
+  port 8080 by default), e.g. `http://lk-jwt-service:8080`.
 
 The `io.element.*` names will change once MSC4502 and MSC4512 are part of the
 spec.
