@@ -1857,6 +1857,51 @@ async fn test_handler_restore_discards_jobs_without_owner() {
     handler.close().await;
 }
 
+/// Jobs stored for a homeserver other than the configured one are dropped on
+/// recovery, so that the AS token is never sent to that homeserver.
+#[tokio::test]
+async fn test_handler_restore_discards_jobs_of_another_homeserver() {
+    // Set up the store with an unexpired job of another homeserver.
+    let room = LiveKitRoomAlias("test-room".into());
+    let identity = LiveKitIdentity("@user:other.com".into());
+    let key = JobKey {
+        room: room.clone(),
+        identity: identity.clone(),
+    };
+    let store = new_in_memory_store();
+    store
+        .save_job(
+            &key,
+            &StoredJob {
+                params: DelayedEventJobParams {
+                    delay_id: "other-hs-delay-id".into(),
+                    server_name: "other.com".into(),
+                    delay_timeout: Duration::from_secs(30),
+                    livekit_room: room.clone(),
+                    livekit_identity: identity.clone(),
+                    owner_user_id: "@user:other.com".into(),
+                },
+                restarted_at: Utc::now(),
+            },
+        )
+        .await
+        .unwrap();
+
+    // The default (un-mocked) deps panic when participant_exists or
+    // execute_delayed_event_action are called — verifying neither happens.
+    let handler = new_handler_with(HandlerTestDeps::default(), Some(store.clone()));
+
+    // Wait for startup recovery to complete. Our job should have been deleted
+    // from the store.
+    wait_recovery_done(&handler).await;
+    let jobs = store
+        .all_jobs()
+        .await
+        .expect("could not load jobs from store");
+    assert_eq!(jobs.len(), 0, "expected 0 jobs in the store");
+    handler.close().await;
+}
+
 #[tokio::test]
 async fn test_handler_restore_gracefully_ignores_store_errors() {
     // Block the job to be added on phase one so that it doesn't go off and do

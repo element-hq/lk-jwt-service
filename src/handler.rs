@@ -414,6 +414,21 @@ impl Handler {
                             continue;
                         }
 
+                        // Jobs of another homeserver stem from a previous
+                        // configuration. The AS token must not be sent to a
+                        // homeserver other than the configured one, so delete
+                        // them from the store.
+                        if stored_job.params.server_name != self.app_service_config.hs_server_name {
+                            warn!(room = %key.room, lk_id = %key.identity,
+                                server_name = %stored_job.params.server_name,
+                                "Handler: discarding stored job of another homeserver");
+                            if let Err(err) = store.delete_job(&key).await {
+                                error!(key = ?key, err = %err,
+                                    "Handler: failed to delete stored job of another homeserver");
+                            }
+                            continue;
+                        }
+
                         // Create a new job. Job creation shouldn't emit
                         // temporary errors. So if we've failed here, just
                         // delete the job from the store.
