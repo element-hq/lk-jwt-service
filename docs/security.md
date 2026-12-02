@@ -2,28 +2,29 @@
 
 What lk-jwt-service protects, and which settings you control.
 
-## Room creation
+## LiveKit room creation
+
+lk-jwt-service creates a LiveKit room on your SFU for each MatrixRTC
+[slot](how-it-works.md#glossary), which the participants' media goes through.
 
 Only lk-jwt-service may create LiveKit rooms on your SFU. This keeps your SFU
-from being used for arbitrary rooms. It requires two things:
+from being used for arbitrary calls. It requires two things:
 
 1. **`room.auto_create: false` in the LiveKit configuration.** Otherwise
    LiveKit creates a room for anyone holding a valid token, whatever the
    service decided. Tokens issued by lk-jwt-service never carry the
    `roomCreate` permission, as required by
    [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md).
-2. **The service creates rooms only for calls in Matrix rooms that your
-   homeserver is in.** Every request is checked against your homeserver's
-   view of the room (see below). On the legacy endpoints, only your own users
-   may cause rooms to be created.
+2. **The service creates LiveKit rooms only for calls in Matrix rooms with at
+   least one of your users.** See [Room membership](#room-membership). On the
+   legacy endpoints, only your own users may cause LiveKit rooms to be
+   created.
 
 ## Room membership
 
-| Endpoint | Membership checked? |
-|---|---|
-| Client-Server: `/_matrix/client/v1/rtc/livekit/*` | Always: the user must be joined to the room. |
-| Server-Server: `/_matrix/federation/v1/rtc/livekit/get_token` | Always: both your homeserver and the remote user must be in the room. |
-| Legacy: `/sfu/get`, `/get_token`, `/delegate_delayed_leave` | Always: your homeserver and the user must be in the room. |
+Every token request is checked against your homeserver's view of the room:
+the user must be joined to it. For requests from users of other homeservers,
+at least one of your users must be in the room as well.
 
 ## Remote publishing
 
@@ -58,26 +59,28 @@ Allowing it is what makes the
 [fallback](how-it-works.md#joining-calls-when-your-homeserver-has-no-matrixrtc-backend)
 work for homeservers without a MatrixRTC backend. The cost is your SFU's
 bandwidth and processing: anyone who can get into a room with one of your
-users, for example a public room your homeserver has joined, can use it.
+users, for example a public room, can use it.
 
 Regardless of this setting:
 
 - Your own homeserver's users may always publish.
 - Room membership is always checked. A remote user only gets a token for a
-  room your homeserver is in and they are joined to.
-- Any joined member can cause the LiveKit room to be created through a
-  relayed request, since subscribers need the room to exist too. Membership,
-  not this list, is the guard there.
+  room they share with at least one of your users.
+- Over federation, remote users can cause a LiveKit room to be created as
+  long as they share the Matrix room with at least one of your users. This
+  holds even if they may only watch and listen (the default, with
+  `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS` unset), since they need the room
+  to exist too.
 - Delegated leave events are only managed for your own homeserver's users.
 - On the legacy endpoints, remote users may only subscribe.
 
-## Tokens and permissions
+## LiveKit access tokens
 
-Tokens issued by the service:
+The LiveKit access tokens (JWTs) issued by the service:
 
-- are valid for one LiveKit room, which corresponds to one call in one Matrix
-  room;
-- never allow creating or deleting rooms;
+- are valid for one LiveKit room, which corresponds to one MatrixRTC slot in
+  one Matrix room;
+- never allow creating or deleting LiveKit rooms;
 - don't allow participants to change their own name, metadata or attributes,
   unless you set `LIVEKIT_CAN_UPDATE_OWN_METADATA=true`
   ([MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md)
@@ -88,11 +91,14 @@ Tokens issued by the service:
 | Secret | Who needs it |
 |---|---|
 | LiveKit API key and secret | the SFU and lk-jwt-service |
-| `as_token`, `hs_token` | Synapse and lk-jwt-service (via the registration file) |
+| `as_token`, `hs_token` | Synapse and lk-jwt-service |
 
-- With Docker, pass the registration file and the LiveKit secret as
-  [secrets](https://docs.docker.com/compose/how-tos/use-secrets/) or use the
-  `*_FROM_FILE` variables rather than plain environment variables.
+- Pass the tokens and the LiveKit secret to lk-jwt-service as files, e.g. as
+  Docker [secrets](https://docs.docker.com/compose/how-tos/use-secrets/):
+  `LIVEKIT_AS_REGISTRATION_FILE` rather than `LIVEKIT_AS_TOKEN` and
+  `LIVEKIT_HS_TOKEN`, and `LIVEKIT_SECRET_FROM_FILE` rather than
+  `LIVEKIT_SECRET`. Environment variables are easy to expose, e.g. through
+  `docker inspect`.
 - Anyone with the `hs_token` can send requests to the service as if they were
   your homeserver. Anyone with the `as_token` can act as any of your users
   within the registration's scope. Treat both like passwords.
