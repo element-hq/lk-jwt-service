@@ -123,7 +123,7 @@ pub fn read_key_secret() -> Result<(String, String), String> {
 
 /// Read the application service configuration from environment variables.
 pub fn read_app_service_config() -> Result<AppServiceConfig, String> {
-    let hs_server_name = env_var("LIVEKIT_HS_SERVER_NAME");
+    let hs_server_name = env_var("LIVEKIT_HS_SERVER_NAME").trim().to_owned();
     let path = env_var("LIVEKIT_AS_REGISTRATION_FILE");
 
     // Unset means the default of letting no remote user publish.
@@ -454,6 +454,21 @@ mod tests {
                     ("LIVEKIT_AS_TOKEN", "as_token_env_pheethiewixohp9eecheeGh"),
                     ("LIVEKIT_HS_TOKEN", "hs_token_env_ahb8eiwae0viey7gee4ieNg"),
                     ("LIVEKIT_HS_SERVER_NAME", "example.com"),
+                ],
+                expected: Some(AppServiceConfig {
+                    as_token: "as_token_env_pheethiewixohp9eecheeGh".into(),
+                    hs_token: "hs_token_env_ahb8eiwae0viey7gee4ieNg".into(),
+                    hs_server_name: "example.com".to_owned(),
+                    ..Default::default()
+                }),
+            },
+            Case {
+                name: "Server name is trimmed",
+                registration_file_content: None,
+                extra_env: vec![
+                    ("LIVEKIT_AS_TOKEN", "as_token_env_pheethiewixohp9eecheeGh"),
+                    ("LIVEKIT_HS_TOKEN", "hs_token_env_ahb8eiwae0viey7gee4ieNg"),
+                    ("LIVEKIT_HS_SERVER_NAME", " example.com \n"),
                 ],
                 expected: Some(AppServiceConfig {
                     as_token: "as_token_env_pheethiewixohp9eecheeGh".into(),
