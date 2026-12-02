@@ -68,8 +68,7 @@ sequenceDiagram
 - [Development](docs/development.md)
 
 > [!IMPORTANT]
-> **Running lk-jwt-service without an application service is deprecated** and
-> will be removed in an upcoming release. See
+> **Releases after 0.10.0 only run as an application service.** See
 > [Upgrading an existing deployment](docs/deployment.md#upgrading-an-existing-deployment).
 
 ## Related

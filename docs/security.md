@@ -13,10 +13,9 @@ from being used for arbitrary rooms. It requires two things:
    `roomCreate` permission, as required by
    [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md).
 2. **The service creates rooms only for calls in Matrix rooms that your
-   homeserver is in.** On the application service endpoints, every request is
-   checked against your homeserver's view of the room (see below). On the
-   legacy endpoints, only users of the homeservers in
-   `LIVEKIT_FULL_ACCESS_HOMESERVERS` may cause rooms to be created.
+   homeserver is in.** Every request is checked against your homeserver's
+   view of the room (see below). On the legacy endpoints, only your own users
+   may cause rooms to be created.
 
 ## Room membership
 
@@ -24,12 +23,7 @@ from being used for arbitrary rooms. It requires two things:
 |---|---|
 | Client-Server: `/_matrix/client/v1/rtc/livekit/*` | Always: the user must be joined to the room. |
 | Server-Server: `/_matrix/federation/v1/rtc/livekit/get_token` | Always: both your homeserver and the remote user must be in the room. |
-| Legacy: `/sfu/get`, `/get_token`, `/delegate_delayed_leave` | Only when running as an application service **and** `LIVEKIT_FULL_ACCESS_HOMESERVERS` is exactly your homeserver. |
-
-On the legacy endpoints, the service can only check membership for rooms
-your homeserver is in. With several full-access homeservers, or `*`, calls may
-exist in rooms your homeserver doesn't know about, so the check is skipped.
-This is one reason why fronting several homeservers is deprecated.
+| Legacy: `/sfu/get`, `/get_token`, `/delegate_delayed_leave` | Always: your homeserver and the user must be in the room. |
 
 ## Remote publishing
 
@@ -50,22 +44,21 @@ For the tokens issued to such remote users, it says:
 > SHOULD also be `true` if the requesting user is from a different server but
 > servers MAY decide to restrict publishing rights.
 
-lk-jwt-service follows the SHOULD: **by default
-(`LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS=*`), any user of another homeserver
-who is in a room with your homeserver can publish audio and video on your
-SFU.** This is what makes the
-[fallback](how-it-works.md#joining-calls-when-your-homeserver-has-no-matrixrtc-backend)
-work for homeservers without a MatrixRTC backend.
-
-The cost is your SFU's bandwidth and processing. Anyone who can get into a
-room with one of your users, for example a public room your homeserver has
-joined, can use it.
+**By default, lk-jwt-service doesn't let users of other homeservers publish**:
+they can watch and listen, but not send audio or video. You choose with
+`LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`:
 
 | Setting | Effect |
 |---|---|
-| `*` (default) | Users of any homeserver may publish. Most helpful to the network; most use of your SFU. |
+| unset or empty (default) | Remote users may only subscribe. |
 | `a.example.org,b.example.org` | Only users of the listed homeservers may publish, e.g. other homeservers you operate. |
-| empty | Remote users may only subscribe: they can watch and listen, but not send audio or video. |
+| `*` | Users of any homeserver may publish, as the MSC recommends. Most helpful to the network; most use of your SFU. |
+
+Allowing it is what makes the
+[fallback](how-it-works.md#joining-calls-when-your-homeserver-has-no-matrixrtc-backend)
+work for homeservers without a MatrixRTC backend. The cost is your SFU's
+bandwidth and processing: anyone who can get into a room with one of your
+users, for example a public room your homeserver has joined, can use it.
 
 Regardless of this setting:
 
@@ -76,6 +69,7 @@ Regardless of this setting:
   relayed request, since subscribers need the room to exist too. Membership,
   not this list, is the guard there.
 - Delegated leave events are only managed for your own homeserver's users.
+- On the legacy endpoints, remote users may only subscribe.
 
 ## Tokens and permissions
 

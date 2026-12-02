@@ -121,10 +121,9 @@ publishes on that SFU.
 - **No delegated leave.** Delayed leave events are only managed for the SFU
   homeserver's own users.
 - **The SFU operator decides.** The MSC says servers **SHOULD** let remote
-  users publish and **MAY** restrict this. lk-jwt-service follows the SHOULD:
-  `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS` defaults to `*`. Operators can
-  narrow it to a list of homeservers or disable it; users of other homeservers
-  then only get a token for watching and listening. See
+  users publish and **MAY** restrict this. lk-jwt-service only lets them watch
+  and listen by default; operators allow publishing with
+  `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`. See
   [Remote publishing](security.md#remote-publishing).
 - **The relaying homeserver must support it** without running lk-jwt-service
   itself. Synapse does from 1.167.0
@@ -209,8 +208,7 @@ unstable implementations to the final ones. Two things change on the way:
 | **Transport** | An entry in `matrix_rtc.transports` telling clients which SFU to use and how. `m.livekit` is the current type; `livekit` is the deprecated one older clients understand. |
 | **Application service** | A program registered with a homeserver that may act on its behalf. |
 | **Slot** | A call in a room (e.g. `m.call#room`). Each slot maps to one LiveKit room on the SFU. |
-| **Local user** | A user of the homeserver lk-jwt-service is registered with. Local users may always publish and can have their delayed leave events managed. |
+| **Local user** | A user of the homeserver lk-jwt-service is registered with. Local users may always publish, cause LiveKit rooms to be created, and can have their delayed leave events managed. |
 | **Remote user** | A user of another homeserver whose token request is relayed over federation. |
 | **Delayed event** | An event the homeserver sends automatically after a timeout unless it's postponed (MSC4140). |
 | **Delegated leave** | lk-jwt-service managing a participant's delayed leave event based on what the SFU reports. |
-| **Standalone mode** | The deprecated way of running lk-jwt-service without an application service, as a public service that clients call directly. See [Upgrading an existing deployment](deployment.md#upgrading-an-existing-deployment). |

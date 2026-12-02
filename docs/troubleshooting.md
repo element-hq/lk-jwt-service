@@ -9,9 +9,9 @@ component talks to which; most problems are one broken link there.
 | Log message | Cause |
 |---|---|
 | `LIVEKIT_KEY* / LIVEKIT_SECRET* and LIVEKIT_URL must be set` | One of the LiveKit settings is missing or empty, e.g. an empty secret file. |
-| `LIVEKIT_FULL_ACCESS_HOMESERVERS environment variable must be set …` | Still required as an application service. Set it to your homeserver's server name. |
-| `The app service token(s) … and LIVEKIT_HS_SERVER_NAME must either all be set or all be left empty` | Only part of the application service configuration is set. Set `LIVEKIT_HS_SERVER_NAME` and either `LIVEKIT_AS_REGISTRATION_FILE` or both tokens. |
+| `The app service token(s) … and LIVEKIT_HS_SERVER_NAME must be set.` | The application service configuration is missing or incomplete. Set `LIVEKIT_HS_SERVER_NAME` and either `LIVEKIT_AS_REGISTRATION_FILE` or both tokens. Upgrading from a setup without an application service? See [Upgrading](deployment.md#upgrading-an-existing-deployment). |
 | `LIVEKIT_JWT_BIND and LIVEKIT_JWT_PORT must not be set together` | Remove the deprecated `LIVEKIT_JWT_PORT`. |
+| `LIVEKIT_FULL_ACCESS_HOMESERVERS is no longer supported and ignored` (warning) | Remove the variable. |
 | `invalid key secret file format!` | `LIVEKIT_KEY_FILE` must contain exactly `key: secret`. |
 
 ## Clients don't offer calls, or can't find the SFU
@@ -41,8 +41,8 @@ component talks to which; most problems are one broken link there.
 - Room membership: your homeserver must be in the room.
 - Federation must work between the two homeservers, and both need to forward
   `/rtc/livekit/*` (the S-S endpoint on the SFU's side).
-- They can join but not send audio or video: check
-  `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`. See [Remote publishing](security.md#remote-publishing).
+- They can join but not send audio or video: that's the default. To change
+  it, set `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`. See [Remote publishing](security.md#remote-publishing).
 
 ## Participants stay in the call after they've left
 
@@ -52,8 +52,6 @@ Delegated leave events aren't working.
   service, and `webhook.api_key` must be `LIVEKIT_KEY`. Look for
   `SFU webhook error` in the service's log.
 - **Delayed events.** Synapse needs `max_event_delay_duration`.
-- **No application service.** Delegated leave needs the service to run as an
-  application service.
 - **Several services, one SFU.** List every service in `webhook.urls`. All of
   them must use the SFU's webhook API key.
 - **Restarts.** Without `LIVEKIT_REDIS_URL`, delegated leave state is lost
