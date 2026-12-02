@@ -914,10 +914,8 @@ pub trait Deps: Send + Sync {
     /// POSTs the given action (restart or send) to the Matrix CS-API for
     /// `delay_id`.
     ///
-    /// When `identity` is `Some`, the request authenticates via an
-    /// application-service identity assertion (see
-    /// https://spec.matrix.org/v1.18/application-service-api/#identity-assertion).
-    /// When `identity` is `None`, the request is sent unauthenticated.
+    /// The request authenticates via an application-service identity
+    /// assertion (see https://spec.matrix.org/v1.18/application-service-api/#identity-assertion).
     ///
     /// Return contract:
     ///   - 2xx, 404 on send (MSC4140 already sent or
@@ -932,7 +930,7 @@ pub trait Deps: Send + Sync {
         cs_api_url: &CsApiUrl,
         delay_id: &str,
         action: DelayEventAction,
-        identity: Option<AppServiceIdentity<'_>>,
+        identity: AppServiceIdentity<'_>,
     ) -> Result<u16, ActionError> {
         // The URL is built by pushing path segments, which percent-escapes
         // delay_id — preventing path-traversal attacks since delay_id is
@@ -957,20 +955,16 @@ pub trait Deps: Send + Sync {
             segments.push(delay_id);
             segments.push(action.as_str());
         }
-        if let Some(identity) = &identity {
-            endpoint
-                .query_pairs_mut()
-                .append_pair("user_id", identity.user_id);
-        }
+        endpoint
+            .query_pairs_mut()
+            .append_pair("user_id", identity.user_id);
 
-        let mut req = http_client(self.skip_verify_tls())
+        let req = http_client(self.skip_verify_tls())
             .post(endpoint.clone())
             .header(http::header::CONTENT_TYPE, "application/json")
             .body("{}")
-            .timeout(Duration::from_secs(5));
-        if let Some(identity) = &identity {
-            req = req.bearer_auth(identity.as_token);
-        }
+            .timeout(Duration::from_secs(5))
+            .bearer_auth(identity.as_token);
         let resp = req.send().await.map_err(|e| {
             let msg = error_chain(&e);
             debug!(url = %endpoint, err = %msg, "execute_delayed_event_action");
@@ -1897,7 +1891,7 @@ mod tests {
     // ── execute_delayed_event_action ──────────────────────────────────────────
 
     async fn exec(url: &str, delay_id: &str, action: DelayEventAction) -> Result<u16, ActionError> {
-        exec_with_auth(url, delay_id, action, "", "").await
+        exec_with_auth(url, delay_id, action, "as_token", "@user:example.com").await
     }
 
     async fn exec_with_auth(
@@ -1907,8 +1901,7 @@ mod tests {
         as_token: &str,
         user_id: &str,
     ) -> Result<u16, ActionError> {
-        let identity = (!as_token.is_empty() && !user_id.is_empty())
-            .then_some(AppServiceIdentity { as_token, user_id });
+        let identity = AppServiceIdentity { as_token, user_id };
         RealDeps::default()
             .execute_delayed_event_action(&CsApiUrl(url.to_owned()), delay_id, action, identity)
             .await
@@ -2636,7 +2629,7 @@ mod tests {
         (spawn_http_server(router).await, captured)
     }
 
-    /// `as_token` and `user_id` are passed through on the request when they are set.
+    /// `as_token` and `user_id` are passed through on the request.
     #[tokio::test]
     async fn test_execute_delayed_event_action_identity_assertion() {
         let (server, captured) = spawn_capturing_server().await;
@@ -2658,21 +2651,6 @@ mod tests {
             Some("Bearer the-as-token".to_owned())
         );
         assert_eq!(captured.user_id, Some("@alice:example.com".to_owned()));
-    }
-
-    /// When `as_token` is empty, no Authorization header or `user_id` query parameter is sent.
-    #[tokio::test]
-    async fn test_execute_delayed_event_action_no_auth_when_as_token_empty() {
-        let (server, captured) = spawn_capturing_server().await;
-
-        let status = exec(&server.url, "id", DelayEventAction::Restart)
-            .await
-            .expect("unexpected error");
-        assert_eq!(status, 200);
-
-        let captured = captured.lock().unwrap().take().expect("no request seen");
-        assert_eq!(captured.authorization, None);
-        assert_eq!(captured.user_id, None);
     }
 
     // ── is_joined ────────────────────────────────────────────────────────────
