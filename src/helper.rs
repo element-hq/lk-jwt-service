@@ -764,7 +764,7 @@ pub trait Deps: Send + Sync {
             .await
             .map_err(|err| {
                 error!(
-                    room = %room, lk_id = %lk_identity, matrix_user, access = "full", err = %err,
+                    room = %room, lk_id = %lk_identity, matrix_user, err = %err,
                     "CreateLiveKitRoom: Error creating room"
                 );
                 format!("unable to create room {room}: {err}")
@@ -778,7 +778,6 @@ pub trait Deps: Send + Sync {
             room_sid = %lk_room.sid,
             lk_id = %lk_identity,
             matrix_user,
-            access = "full",
             "CreateLiveKitRoom"
         );
 

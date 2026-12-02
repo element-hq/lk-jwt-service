@@ -45,12 +45,12 @@ async fn post_get_token(svc: &Service, body: impl Into<reqwest::Body>) -> (u16, 
     (status, body)
 }
 
-/// Start the service with LIVEKIT_INSECURE_SKIP_VERIFY_TLS overridden to the
-/// given value. No homeserver is in the full-access list so that a successful
-/// token request does require an SFU.
-async fn start_service_with_skip_verify_tls(value: &str) -> Service {
+/// Start the service as the application service of `local_hs` with
+/// LIVEKIT_INSECURE_SKIP_VERIFY_TLS overridden to the given value.
+async fn start_service_with_skip_verify_tls(local_hs: &FakeHomeserver, value: &str) -> Service {
     Service::start(ServiceConfig {
-        full_access_homeservers: vec!["trusted.example.com".to_owned()],
+        hs_server_name: local_hs.server_name().to_owned(),
+        cs_api_url_overrides: local_hs.cs_api_url_override(),
         extra_env: HashMap::from([(
             "LIVEKIT_INSECURE_SKIP_VERIFY_TLS".to_owned(),
             value.to_owned(),
@@ -62,12 +62,14 @@ async fn start_service_with_skip_verify_tls(value: &str) -> Service {
 
 #[tokio::test]
 async fn enabled_accepts_self_signed_tls() {
-    // Set up the homeserver.
+    // Set up the homeserver that the service is the application service of
+    // and a remote homeserver with a user.
+    let local_hs = FakeHomeserver::new().await;
     let hs = FakeHomeserver::new().await;
     let user = hs.new_user("alice");
 
     // Start the service with skipping explicitly enabled.
-    let svc = start_service_with_skip_verify_tls("YES_I_KNOW_WHAT_I_AM_DOING").await;
+    let svc = start_service_with_skip_verify_tls(&local_hs, "YES_I_KNOW_WHAT_I_AM_DOING").await;
 
     // Post a valid /get_token request.
     let (status, body) = post_get_token(&svc, get_token_request(&hs, &user).to_string()).await;
@@ -81,12 +83,14 @@ async fn enabled_accepts_self_signed_tls() {
 
 #[tokio::test]
 async fn unset_rejects_self_signed_tls() {
-    // Set up the homeserver.
+    // Set up the homeserver that the service is the application service of
+    // and a remote homeserver with a user.
+    let local_hs = FakeHomeserver::new().await;
     let hs = FakeHomeserver::new().await;
     let user = hs.new_user("alice");
 
     // Start the service with skipping disabled.
-    let svc = start_service_with_skip_verify_tls("").await;
+    let svc = start_service_with_skip_verify_tls(&local_hs, "").await;
 
     // Post a valid /get_token request.
     let (status, body) = post_get_token(&svc, get_token_request(&hs, &user).to_string()).await;
@@ -100,12 +104,14 @@ async fn unset_rejects_self_signed_tls() {
 
 #[tokio::test]
 async fn wrong_value_rejects_self_signed_tls() {
-    // Set up the homeserver.
+    // Set up the homeserver that the service is the application service of
+    // and a remote homeserver with a user.
+    let local_hs = FakeHomeserver::new().await;
     let hs = FakeHomeserver::new().await;
     let user = hs.new_user("alice");
 
     // Start the service with an invalid value.
-    let svc = start_service_with_skip_verify_tls("true").await;
+    let svc = start_service_with_skip_verify_tls(&local_hs, "true").await;
 
     // Post a valid /get_token request.
     let (status, body) = post_get_token(&svc, get_token_request(&hs, &user).to_string()).await;

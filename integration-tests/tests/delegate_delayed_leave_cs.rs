@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 // Please see LICENSE files in the repository root for full details.
 
-use std::collections::HashMap;
 use std::time::Duration;
 
 use lk_jwt_service_integration_tests::{
@@ -19,18 +18,6 @@ const HS_TOKEN: &str = "hs_token";
 
 const DELEGATE_DELAYED_LEAVE_CS_PATH: &str =
     "/_matrix/client/v1/rtc/livekit/delegate_delayed_leave";
-
-/// App-service configuration as extra_env.
-fn app_service_env_with_hs_server_name(hs_server_name: &str) -> HashMap<String, String> {
-    HashMap::from([
-        ("LIVEKIT_AS_TOKEN".to_owned(), AS_TOKEN.to_owned()),
-        ("LIVEKIT_HS_TOKEN".to_owned(), HS_TOKEN.to_owned()),
-        (
-            "LIVEKIT_HS_SERVER_NAME".to_owned(),
-            hs_server_name.to_owned(),
-        ),
-    ])
-}
 
 /// Return a valid delegate_delayed_leave C-S request body.
 fn delegate_request(lk_url: &str) -> Value {
@@ -83,8 +70,7 @@ async fn missing_hs_token() {
     let hs = FakeHomeserver::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
+        hs_server_name: hs.server_name().to_owned(),
         ..Default::default()
     })
     .await;
@@ -107,8 +93,7 @@ async fn wrong_hs_token() {
     let hs = FakeHomeserver::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
+        hs_server_name: hs.server_name().to_owned(),
         ..Default::default()
     })
     .await;
@@ -131,8 +116,7 @@ async fn missing_header() {
     let hs = FakeHomeserver::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
+        hs_server_name: hs.server_name().to_owned(),
         ..Default::default()
     })
     .await;
@@ -150,8 +134,7 @@ async fn url_mismatch() {
     let hs = FakeHomeserver::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
+        hs_server_name: hs.server_name().to_owned(),
         ..Default::default()
     })
     .await;
@@ -173,8 +156,7 @@ async fn missing_url() {
     let hs = FakeHomeserver::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
+        hs_server_name: hs.server_name().to_owned(),
         ..Default::default()
     })
     .await;
@@ -194,8 +176,7 @@ async fn missing_fields() {
     let hs = FakeHomeserver::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
+        hs_server_name: hs.server_name().to_owned(),
         ..Default::default()
     })
     .await;
@@ -215,8 +196,7 @@ async fn malformed_json() {
     let hs = FakeHomeserver::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
+        hs_server_name: hs.server_name().to_owned(),
         ..Default::default()
     })
     .await;
@@ -233,8 +213,7 @@ async fn get_instead_of_post() {
     let hs = FakeHomeserver::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
+        hs_server_name: hs.server_name().to_owned(),
         ..Default::default()
     })
     .await;
@@ -258,8 +237,7 @@ async fn unresolvable_cs_api() {
     // No CS API override, so it should fall back to .well-known discovery
     // against the fake homeserver, which doesn't serve it.
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
+        hs_server_name: hs.server_name().to_owned(),
         ..Default::default()
     })
     .await;
@@ -283,9 +261,8 @@ async fn success() {
     hs.set_delay("syd_cs_integration_1", 8000, "!room:example.com");
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -319,10 +296,9 @@ async fn restart_and_send_use_identity_assertion() {
     let redis = FakeRedis::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         redis_url: Some(redis.url().to_owned()),
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -387,10 +363,9 @@ async fn delay_timeout_looked_up() {
     let redis = FakeRedis::new().await;
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
         redis_url: Some(redis.url().to_owned()),
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -432,9 +407,8 @@ async fn looked_up_delay_drives_the_job() {
     hs.set_delay("syd_cs_integration_1", 300, "!room:example.com");
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -456,9 +430,8 @@ async fn unknown_delay_id_rejected() {
     // No delay scripted for the request's delay ID.
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -479,9 +452,8 @@ async fn delay_id_for_another_room_rejected() {
     hs.set_delay("syd_cs_integration_1", 300, "!other-room:example.com");
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
         ..Default::default()
     })
     .await;
@@ -503,9 +475,8 @@ async fn delay_lookup_failure_rejected() {
     hs.set_delay_lookup_status(500);
 
     let svc = Service::start(ServiceConfig {
-        full_access_homeservers: vec!["*".to_owned()],
+        hs_server_name: hs.server_name().to_owned(),
         cs_api_url_overrides: hs.cs_api_url_override(),
-        extra_env: app_service_env_with_hs_server_name(hs.server_name()),
         ..Default::default()
     })
     .await;

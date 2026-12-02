@@ -81,7 +81,6 @@ services:
       - LIVEKIT_URL=ws://livekit-a:7880
       - LIVEKIT_KEY=e2e_livekit_key_a
       - LIVEKIT_SECRET=e2e_livekit_secret_a_0123456789ab
-      - LIVEKIT_FULL_ACCESS_HOMESERVERS=synapse-a.e2e.test
       - LIVEKIT_AS_REGISTRATION_FILE=/etc/lk-jwt-service/app-service-a.yaml
       - LIVEKIT_HS_SERVER_NAME=synapse-a.e2e.test
       # The legacy endpoints verify OpenID tokens against the
@@ -106,9 +105,6 @@ services:
       - LIVEKIT_URL=ws://livekit-b:7880
       - LIVEKIT_KEY=e2e_livekit_key_b
       - LIVEKIT_SECRET=e2e_livekit_secret_b_0123456789ab
-      # A second full-access homeserver: this service's homeserver cannot
-      # verify room membership on the legacy endpoints.
-      - LIVEKIT_FULL_ACCESS_HOMESERVERS=synapse-b.e2e.test,synapse-a.e2e.test
       # Remote publishing switched on for everyone.
       - LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS=*
       - LIVEKIT_AS_REGISTRATION_FILE=/etc/lk-jwt-service/app-service-b.yaml

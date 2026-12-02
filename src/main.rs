@@ -57,12 +57,6 @@ async fn main() {
         }
     };
 
-    if !config.app_service_config.is_set_up() {
-        warn!(
-            "Not running as an application service is deprecated and might not work on recent servers"
-        );
-    }
-
     let deps = match RealDeps::new(config.skip_verify_tls) {
         Ok(deps) => Arc::new(deps),
         Err(err) => {
@@ -90,7 +84,6 @@ async fn main() {
             secret: config.secret.clone(),
             lk_url: config.lk_url.clone(),
         },
-        config.full_access_homeservers.clone(),
         config.app_service_config.clone(),
         config.can_update_own_metadata,
         config.sanity_check_interval,
@@ -99,24 +92,10 @@ async fn main() {
         deps,
     );
 
-    if handler.verifies_legacy_membership() {
-        info!(
-            "/sfu/get, /get_token and /delegate_delayed_leave verify room membership through the homeserver"
-        );
-    } else {
-        warn!(
-            LIVEKIT_FULL_ACCESS_HOMESERVERS = ?config.full_access_homeservers,
-            "/sfu/get, /get_token and /delegate_delayed_leave do not verify room membership: \
-             the homeserver can only vouch for membership when it is the only full-access homeserver \
-             and when it integrates the service as an application service"
-        );
-    }
-
-    if config.app_service_config.is_set_up()
-        && !config
-            .app_service_config
-            .remote_can_publish_homeservers
-            .is_empty()
+    if !config
+        .app_service_config
+        .remote_can_publish_homeservers
+        .is_empty()
     {
         info!(
             LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS = ?config.app_service_config.remote_can_publish_homeservers,
@@ -132,7 +111,7 @@ async fn main() {
     info!(
         LIVEKIT_URL = %config.lk_url,
         LIVEKIT_JWT_BIND = %config.lk_jwt_bind,
-        LIVEKIT_FULL_ACCESS_HOMESERVERS = ?config.full_access_homeservers,
+        LIVEKIT_HS_SERVER_NAME = %config.app_service_config.hs_server_name,
         SkipVerifyTLS = config.skip_verify_tls,
         SanityCheckInterval = %sanity_check_interval_display,
         CanUpdateOwnMetadata = config.can_update_own_metadata,

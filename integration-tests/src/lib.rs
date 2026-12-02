@@ -15,10 +15,13 @@ pub use fake_homeserver::{
 };
 pub use fake_redis::FakeRedis;
 pub use fake_sfu::{CreateRoomRequest, FakeSfu, GetParticipantRequest};
-pub use harness::{DEFAULT_LK_URL, LIVEKIT_KEY, LIVEKIT_SECRET, Service, ServiceConfig};
+pub use harness::{
+    APP_SERVICE_AS_TOKEN, APP_SERVICE_HS_TOKEN, DEFAULT_LK_URL, LIVEKIT_KEY, LIVEKIT_SECRET,
+    Service, ServiceConfig,
+};
 pub use helpers::{
-    APP_SERVICE_AS_TOKEN, M_CALL_ROOM_SLOT_ID, M_CALL_ROOM_SLOT_ID_UNSTABLE, app_service_env,
-    decode_livekit_jwt, expect_delayed_event_request, expect_delayed_event_request_count,
+    M_CALL_ROOM_SLOT_ID, M_CALL_ROOM_SLOT_ID_UNSTABLE, decode_livekit_jwt,
+    expect_delayed_event_request, expect_delayed_event_request_count,
     expect_delayed_event_request_identity, expect_fed_proxy_request, expect_is_joined_request,
     expect_job_not_persisted, expect_job_persisted, expect_matrix_error,
     expect_no_delayed_event_request, expect_no_delayed_event_requests,
