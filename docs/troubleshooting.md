@@ -1,8 +1,8 @@
 # Troubleshooting
 
 Start with the logs of lk-jwt-service (`LIVEKIT_LOG_LEVEL=debug` for more
-detail), Synapse and LiveKit. Most problems are one broken connection between
-the components:
+detail), Synapse and LiveKit. Most problems are caused by a broken connection
+between two components:
 
 | From | To | Used for | If it's broken |
 |---|---|---|---|
