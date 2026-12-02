@@ -215,7 +215,7 @@ pub async fn join_room_via(
 }
 
 /// Requests an OpenID token for `user` from the homeserver behind
-/// `cs_api_url`, as a client does before calling the service's standalone
+/// `cs_api_url`, as a client does before calling the service's legacy
 /// endpoints. Returned as the JSON object those endpoints expect under
 /// `openid_token`.
 pub async fn request_openid_token(cs_api_url: &str, user: &MatrixUser) -> serde_json::Value {

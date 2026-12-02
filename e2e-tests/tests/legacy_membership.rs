@@ -14,10 +14,10 @@ use lk_jwt_service_e2e_tests::{
 const MEMBER_ID: &str = "e2e-member";
 const DEVICE_ID: &str = "e2e-device";
 
-/// POSTs `body` to the standalone `path` on the service at `service_url`
+/// POSTs `body` to the legacy `path` on the service at `service_url`
 /// and returns the raw status and JSON body, so callers can check either a
 /// token or an expected error.
-async fn post_standalone(
+async fn post_legacy(
     service_url: &str,
     path: &str,
     body: serde_json::Value,
@@ -45,7 +45,7 @@ async fn sfu_get(
     room_id: &str,
 ) -> (reqwest::StatusCode, serde_json::Value) {
     let openid_token = request_openid_token(cs_api_url, user).await;
-    post_standalone(
+    post_legacy(
         service_url,
         "/sfu/get",
         serde_json::json!({
@@ -57,7 +57,7 @@ async fn sfu_get(
     .await
 }
 
-/// Calls the standalone `/get_token` on `service_url` as `user` (of the
+/// Calls the legacy `/get_token` on `service_url` as `user` (of the
 /// homeserver behind `cs_api_url`) for `room_id` and the unstable slot ID
 /// for `m.call`.
 async fn get_token(
@@ -85,7 +85,7 @@ async fn get_token_for_slot(
     slot_id: &str,
 ) -> (reqwest::StatusCode, serde_json::Value) {
     let openid_token = request_openid_token(cs_api_url, user).await;
-    post_standalone(
+    post_legacy(
         service_url,
         "/get_token",
         serde_json::json!({
@@ -102,7 +102,7 @@ async fn get_token_for_slot(
     .await
 }
 
-/// Calls the standalone `/delegate_delayed_leave` on `service_url` as
+/// Calls the legacy `/delegate_delayed_leave` on `service_url` as
 /// `user` (of the homeserver behind `cs_api_url`) for `room_id`, handing
 /// over `delay_id`.
 async fn delegate_delayed_leave(
@@ -113,7 +113,7 @@ async fn delegate_delayed_leave(
     delay_id: &str,
 ) -> (reqwest::StatusCode, serde_json::Value) {
     let openid_token = request_openid_token(cs_api_url, user).await;
-    post_standalone(
+    post_legacy(
         service_url,
         "/delegate_delayed_leave",
         serde_json::json!({
@@ -147,7 +147,7 @@ async fn schedule_delayed_message(cs_api_url: &str, user: &MatrixUser, room_id: 
             room_id,
             "delayed_event",
             "m.room.message",
-            "e2e-standalone-delayed-leave-txn",
+            "e2e-legacy-delayed-leave-txn",
         ]);
 
     let resp = reqwest::Client::new()
@@ -155,7 +155,7 @@ async fn schedule_delayed_message(cs_api_url: &str, user: &MatrixUser, room_id: 
         .bearer_auth(&user.access_token)
         .json(&serde_json::json!({
             "delay_ms": 10_000,
-            "content": {"msgtype": "m.text", "body": "e2e-standalone-delayed-leave"},
+            "content": {"msgtype": "m.text", "body": "e2e-legacy-delayed-leave"},
         }))
         .send()
         .await
@@ -204,7 +204,7 @@ fn expect_forbidden(status: reqwest::StatusCode, body: &serde_json::Value) {
 // ── Stack A: membership is enforced ──────────────────────────────────────────
 //
 // On stack A, the service is the application service of its only full-access
-// homeserver. Thus, room membership is enforced on the standalone endpoints.
+// homeserver. Thus, room membership is enforced on the legacy endpoints.
 
 // ── /sfu/get ─────────────────────────────────────────────────────────────────
 
@@ -449,7 +449,7 @@ async fn membership_delegate_delayed_leave_rejects_non_member() {
 // ── Stack B: membership not enforced ─────────────────────────────────────────
 //
 // Stack B's service lists a second full-access homeserver, so its homeserver
-// cannot vouch for every room with a call on its SFU and the standalone
+// cannot vouch for every room with a call on its SFU and the legacy
 // endpoints are served on the OpenID token alone, as they were before the
 // check existed.
 
@@ -494,7 +494,7 @@ async fn membership_not_enforced_on_stack_b_delegate_delayed_leave_serves_non_me
     assert_stack_is_up();
 
     // Alice creates (and thus joins) a room on hs B; Bob never joins it, so
-    // he cannot have a delayed event there. The standalone endpoint does not
+    // he cannot have a delayed event there. The legacy endpoint does not
     // look the delay_id up when registering the job, so a made-up one shows
     // the request itself getting through; the job then finds no participant
     // on the SFU, fails to send the non-existent event and gives up.

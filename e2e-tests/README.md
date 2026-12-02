@@ -8,7 +8,7 @@ The stack is duplicated: two independent Synapse + lk-jwt-service +
 LiveKit trios, A and B, run alongside each other, so federated scenarios
 can be exercised, too. The two differ in two settings:
 
-1. Stack A: JWT verifies room membership on its standalone endpoints,
+1. Stack A: JWT verifies room membership on its legacy endpoints,
    Stack B does not verify room memberships. Both homeservers are full-access.
 1. Stack A: JWT has remote publishing switched off (default).
    Stack B: JWT has remote publishing switched on.
