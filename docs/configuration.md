@@ -9,7 +9,6 @@ LIVEKIT_KEY=lk-jwt-service
 LIVEKIT_SECRET_FROM_FILE=/run/secrets/livekit_secret
 LIVEKIT_HS_SERVER_NAME=example.com
 LIVEKIT_AS_REGISTRATION_FILE=/run/secrets/lk-jwt-service-registration.yaml
-LIVEKIT_FULL_ACCESS_HOMESERVERS=example.com
 ```
 
 ## Required settings
@@ -49,9 +48,7 @@ service reads `as_token` and `hs_token` from it.
 Alternatively, set both tokens directly with `LIVEKIT_AS_TOKEN` and
 `LIVEKIT_HS_TOKEN`. `LIVEKIT_AS_REGISTRATION_FILE` takes precedence over them.
 
-If neither the file nor the tokens nor `LIVEKIT_HS_SERVER_NAME` are set, the
-service runs without an application service. This is deprecated and will be
-removed in an upcoming release. Setting only some of them is an error.
+The service doesn't start without the tokens and `LIVEKIT_HS_SERVER_NAME`.
 
 #### The registration file
 
@@ -98,15 +95,6 @@ io.element.msc4512.proxy_url: "http://lk-jwt-service:8080"
 The `io.element.*` names will change once MSC4502 and MSC4512 are part of the
 spec.
 
-### `LIVEKIT_FULL_ACCESS_HOMESERVERS`
-
-Set it to your homeserver's server name, e.g. `example.com`.
-
-It only affects the legacy endpoints (`/sfu/get`, `/get_token`) that older
-clients call directly: users of these homeservers may get tokens there. With
-exactly your own server name, the service also checks room membership on these
-endpoints. Listing several homeservers or `*` is deprecated.
-
 ## Recommended settings
 
 ### `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`
@@ -115,15 +103,15 @@ Whose users may **publish** audio and video on your SFU when their token
 request comes in over federation. Users of other homeservers always need to be
 in the room.
 
-- `*` (default): users of any homeserver.
+- Unset or empty (default): nobody. Users of other homeservers can only watch
+  and listen.
 - A comma-separated list of server names: only users of these homeservers.
-- An empty value: nobody. Users of other homeservers can only watch and
-  listen.
+- `*`: users of any homeserver.
 
-The default follows
-[MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md),
-which says servers SHOULD let remote users publish and MAY restrict this.
-Decide before going live: see [Remote publishing](security.md#remote-publishing).
+[MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md)
+says servers SHOULD let remote users publish and MAY restrict this. Allowing
+it lets users of homeservers without their own SFU take part in calls with
+your users. See [Remote publishing](security.md#remote-publishing).
 
 ### `LIVEKIT_CS_API_URL_OVERRIDES`
 
@@ -171,8 +159,6 @@ requests. For testing only.
 
 - **`LIVEKIT_JWT_PORT`**: use `LIVEKIT_JWT_BIND`, e.g. `:8080`. Setting both
   is an error.
-- **Several homeservers or `*` in `LIVEKIT_FULL_ACCESS_HOMESERVERS`**: run one
-  lk-jwt-service per homeserver. See
-  [Several homeservers sharing one SFU](how-it-works.md#several-homeservers-sharing-one-sfu).
-- **Running without an application service**: see
-  [Upgrading an existing deployment](deployment.md#upgrading-an-existing-deployment).
+- **`LIVEKIT_FULL_ACCESS_HOMESERVERS`**: no longer supported and ignored,
+  with a warning. Remove it. Each homeserver needs its own lk-jwt-service:
+  see [Several homeservers sharing one SFU](how-it-works.md#several-homeservers-sharing-one-sfu).
