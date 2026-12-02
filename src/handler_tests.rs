@@ -3926,7 +3926,7 @@ async fn test_process_get_token_ss_request() {
     };
     for tc in [
         Case {
-            name: "All OK (any origin may publish by default)",
+            name: "All OK (any origin may publish with a wildcard)",
             expect_create_room: true,
             ..base
         },

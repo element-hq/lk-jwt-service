@@ -186,8 +186,9 @@ async fn get_instead_of_post() {
 }
 
 /// A valid request from a joined user of the origin server succeeds, the
-/// user's membership is verified, and the LiveKit room is created. By
-/// default any remote user may publish, as MSC4195 recommends.
+/// user's membership is verified, and the LiveKit room is created. With
+/// LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS set to `*` any remote user may
+/// publish.
 #[tokio::test]
 async fn success() {
     let hs = FakeHomeserver::new().await;
@@ -195,6 +196,7 @@ async fn success() {
 
     let svc = Service::start(ServiceConfig {
         full_access_homeservers: vec!["*".to_owned()],
+        remote_can_publish_homeservers: Some(vec!["*".to_owned()]),
         cs_api_url_overrides: hs.cs_api_url_override(),
         livekit_url: Some(sfu.url().to_owned()),
         extra_env: app_service_env(hs.server_name()),
@@ -310,6 +312,37 @@ async fn empty_remote_can_publish_list_lets_nobody_publish() {
     let response: Value = serde_json::from_str(&body).expect("response is not JSON");
     let claims = decode_livekit_jwt(response["jwt"].as_str().unwrap_or_default());
     assert_eq!(claims["video"]["canPublish"].as_bool(), Some(false));
+}
+
+/// Leaving LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS unset keeps remote
+/// publishing off for everyone, which is the default.
+#[tokio::test]
+async fn unset_remote_can_publish_list_lets_nobody_publish() {
+    let hs = FakeHomeserver::new().await;
+    let sfu = FakeSfu::new().await;
+
+    let svc = Service::start(ServiceConfig {
+        full_access_homeservers: vec!["*".to_owned()],
+        cs_api_url_overrides: hs.cs_api_url_override(),
+        livekit_url: Some(sfu.url().to_owned()),
+        extra_env: app_service_env(hs.server_name()),
+        ..Default::default()
+    })
+    .await;
+
+    let (status, body) = post_get_token_ss(
+        &svc,
+        get_token_ss_request("@alice:origin.example.org", sfu.url()).to_string(),
+        Some(ORIGIN_SERVER),
+        Some(HS_TOKEN),
+    )
+    .await;
+
+    assert_eq!(status, 200, "body: {body}");
+    let response: Value = serde_json::from_str(&body).expect("response is not JSON");
+    let claims = decode_livekit_jwt(response["jwt"].as_str().unwrap_or_default());
+    assert_eq!(claims["video"]["canPublish"].as_bool(), Some(false));
+    assert_eq!(claims["video"]["canSubscribe"].as_bool(), Some(true));
 }
 
 /// canPublishData follows canPublish. Users of listed origin servers may

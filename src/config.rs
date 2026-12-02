@@ -40,7 +40,7 @@ pub struct Config {
 }
 
 /// Configuration options used for running as an application service.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct AppServiceConfig {
     /// A secret token that will be used to authenticate requests to the homeserver.
     pub as_token: String,
@@ -51,17 +51,6 @@ pub struct AppServiceConfig {
     /// The homeservers whose users may publish on the SFU when their token
     /// request is relayed over federation.
     pub remote_can_publish_homeservers: Vec<String>,
-}
-
-impl Default for AppServiceConfig {
-    fn default() -> Self {
-        Self {
-            as_token: String::new(),
-            hs_token: String::new(),
-            hs_server_name: String::new(),
-            remote_can_publish_homeservers: vec!["*".to_owned()],
-        }
-    }
 }
 
 impl AppServiceConfig {
@@ -137,12 +126,10 @@ pub fn read_app_service_config() -> Result<AppServiceConfig, String> {
     let hs_server_name = env_var("LIVEKIT_HS_SERVER_NAME");
     let path = env_var("LIVEKIT_AS_REGISTRATION_FILE");
 
-    // Unset means the default of letting any remote user publish.
-    let remote_can_publish_homeservers =
-        match std::env::var("LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS") {
-            Ok(raw) => parse_server_list(&raw),
-            Err(_) => AppServiceConfig::default().remote_can_publish_homeservers,
-        };
+    // Unset means the default of letting no remote user publish.
+    let remote_can_publish_homeservers = std::env::var("LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS")
+        .map(|raw| parse_server_list(&raw))
+        .unwrap_or_default();
 
     let config = if !path.is_empty() {
         let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
@@ -506,12 +493,28 @@ mod tests {
                 }),
             },
             Case {
-                name: "Remote publishing defaults to everyone",
+                name: "Remote publishing defaults to nobody",
                 registration_file_content: None,
                 extra_env: vec![
                     ("LIVEKIT_AS_TOKEN", "as_token_env_pheethiewixohp9eecheeGh"),
                     ("LIVEKIT_HS_TOKEN", "hs_token_env_ahb8eiwae0viey7gee4ieNg"),
                     ("LIVEKIT_HS_SERVER_NAME", "example.com"),
+                ],
+                expected: Some(AppServiceConfig {
+                    as_token: "as_token_env_pheethiewixohp9eecheeGh".into(),
+                    hs_token: "hs_token_env_ahb8eiwae0viey7gee4ieNg".into(),
+                    hs_server_name: "example.com".to_owned(),
+                    remote_can_publish_homeservers: vec![],
+                }),
+            },
+            Case {
+                name: "Remote publishing allowed for everyone by a wildcard",
+                registration_file_content: None,
+                extra_env: vec![
+                    ("LIVEKIT_AS_TOKEN", "as_token_env_pheethiewixohp9eecheeGh"),
+                    ("LIVEKIT_HS_TOKEN", "hs_token_env_ahb8eiwae0viey7gee4ieNg"),
+                    ("LIVEKIT_HS_SERVER_NAME", "example.com"),
+                    ("LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS", "*"),
                 ],
                 expected: Some(AppServiceConfig {
                     as_token: "as_token_env_pheethiewixohp9eecheeGh".into(),
