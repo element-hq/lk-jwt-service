@@ -131,14 +131,12 @@ can be set with `LIVEKIT_REDIS_PASSWORD`.
 
 ### `LIVEKIT_SANITY_CHECK_INTERVAL_SECONDS`
 
-How often, in seconds, the service asks the SFU whether participants with a
-delegated leave event are still connected. A fallback for missed webhooks.
-Default: `0` (off).
 How often, in seconds, the service verifies with the SFU whether participants
 with a delegated leave event are still connected. This acts as a fallback for missed
 webhooks.
 
 Default: `0` (off)
+
 ### `LIVEKIT_CAN_UPDATE_OWN_METADATA`
 
 If set to `true`, participants can change their own LiveKit name, metadata and

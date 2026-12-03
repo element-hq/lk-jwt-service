@@ -178,12 +178,10 @@ For this to work, two things are required:
 ### Several homeservers sharing one SFU
 
 An application service belongs to one homeserver, so each homeserver needs
-its own lk-jwt-service. They can share a LiveKit SFU. LiveKit sends its
-webhook to every URL in `webhook.urls`, but signs them all with a single API
-key, so all services sharing the SFU must use that key pair.
 its own lk-jwt-service. They can share a single LiveKit SFU, however. LiveKit
 sends its webhook to every URL in `webhook.urls`, but signs them all with a
 single API key, so all services sharing the SFU must use that one key pair.
+
 ## Where this fits in the MatrixRTC rollout
 
 The MatrixRTC proposals have been accepted, and clients are moving from their

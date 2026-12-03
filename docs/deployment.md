@@ -14,7 +14,7 @@ Already running lk-jwt-service? See
 | Component | Reachable from | Notes |
 |---|---|---|
 | LiveKit SFU | the internet | WebSocket signalling over TLS (e.g. `wss://matrix-rtc.example.com`) and media ports (UDP, TCP). |
-| lk-jwt-service | Synapse and the SFU | Not public. Needs to reach Synapse's Client-Server API and the SFU. |
+| lk-jwt-service | Synapse and the SFU | Not public. Needs to reach Synapse's Client-Server API and the SFU. If you [support older clients](#supporting-older-clients), the Server-Server API of your own and other homeservers needs to be reachable, too. |
 | Synapse | the internet | Gains the `/rtc/transports` and `/rtc/livekit/*` endpoints. |
 
 Steps 1–5 below will walk you through achieving this setup. Note, however, that many
@@ -177,10 +177,9 @@ Make sure to restart Synapse after changing its configuration.
      https://matrix.example.com/_matrix/client/v1/rtc/transports
    ```
    returns your `m.livekit` entry.
-3. **Synapse forwards to lk-jwt-service.** A request to
-   `/_matrix/client/v1/rtc/livekit/get_token` with an access token must not
-   return `404 M_UNRECOGNIZED`. An error about the request body or room
-   membership means the request reached the service.
+3. **Synapse forwards to lk-jwt-service.** Send a request to
+   `/_matrix/client/v1/rtc/livekit/get_token` with an access token and check
+   that it shows up in lk-jwt-service's log (with `LIVEKIT_LOG_LEVEL=debug`).
 4. **A call works.** Start a call between two users of your homeserver, then
    with a user of another homeserver. Close one client's tab without hanging
    up. The other participants should see them leave shortly after.
@@ -196,9 +195,9 @@ and still rely on calling the legacy `/sfu/get` and `/get_token` endpoints
 on lk-jwt-service directly.
 
 To ensure these clients and servers can interact with your own server,
-add the `livekit_service_url` parameter as well as the `livekit`transport
+add the `livekit_service_url` parameter as well as the `livekit` transport
 to your Synapse configuration. Additionally, make sure to also serve the
-unstable `/rtc/transports` endpoint too.
+unstable `/rtc/transports` endpoint.
 
 ```yaml
 # homeserver.yaml
