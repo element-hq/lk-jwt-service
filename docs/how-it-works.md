@@ -46,7 +46,7 @@ lk-jwt-service uses the application service API for these things:
 lk-jwt-service doesn't receive any room events (`url: null` in the
 registration) and doesn't create users.
 
-## Joining a call
+## Connecting to a local SFU
 
 ```mermaid
 sequenceDiagram
@@ -77,7 +77,7 @@ sequenceDiagram
 4. The client connects to the SFU directly. Call media never passes through
    the homeserver or lk-jwt-service.
 
-## Joining a call on another homeserver's SFU
+## Connecting to a remote SFU
 
 Each participant normally publishes on their own homeserver's SFU. To watch
 and listen to others, a client connects to *their* SFUs as well. It learns
