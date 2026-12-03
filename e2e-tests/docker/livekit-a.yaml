@@ -9,8 +9,7 @@ rtc:
 keys:
   e2e_livekit_key_a: e2e_livekit_secret_a_0123456789ab
 room:
-  # Only lk-jwt-service may create rooms. Otherwise anyone holding a token
-  # could create rooms on the SFU. Required in production, too.
+  # lk-jwt-service automatically creates rooms when creating tokens.
   auto_create: false
 logging:
   level: info

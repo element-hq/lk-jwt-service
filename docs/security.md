@@ -5,21 +5,27 @@ and which settings you can control as an operator.
 
 ## LiveKit room creation
 
-lk-jwt-service creates a LiveKit room on your SFU for each MatrixRTC
-[slot](how-it-works.md#glossary), which the participants' media goes through.
+lk-jwt-service creates a LiveKit room on the SFU whenever it issues a token
+via the Client-Server or Server-Server endpoints. On the legacy endpoints,
+rooms are only created when the requesting user is from the local homeserver.
 
-It is important that room creation is gated by lk-jwt-service _exclusively_.
-This avoids your SFU being used for arbitrary calls and is achieved by the
-following:
+LiveKit rooms themselves have very little overhead. What actually protects
+your SFU from being used for arbitrary calls are the tokens needed to access
+the SFU:
 
-1. **`room.auto_create: false` in the LiveKit configuration.** Otherwise
-   LiveKit automatically creates a room for anyone holding a valid token.
-   Note that tokens issued by lk-jwt-service never carry the `roomCreate`
-   permission, as required by
-   [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md).
-2. **On the legacy endpoints, the service only creates LiveKit rooms for
-  your own, local users.** See [Room membership](#room-membership)
-  for further details.
+- A token is only issued after the [room membership](#room-membership) check
+  and is valid for a single LiveKit room, whose name is derived from the
+  Matrix room and slot. Nobody can get a token for a Matrix room without being
+  joined to it.
+- Only users whose token permits publishing can send media through your SFU.
+  Unless [remote publishing](#remote-publishing) is enabled, these are only
+  local users of your homeserver.
+
+As required by [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md),
+lk-jwt-service never sets the `roomCreate` permission on tokens. However,
+the `room.auto_create` LiveKit configuration option trumps the token permission.
+We recommend setting **`room.auto_create: false` in the LiveKit configuration**
+to avoid a token being used to re-create a room after the call has ended.
 
 ## Room membership
 
