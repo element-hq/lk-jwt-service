@@ -43,7 +43,7 @@ explicit override in [`LIVEKIT_CS_API_URL_OVERRIDES`](#livekit_cs_api_url_overri
 
 ### `LIVEKIT_AS_REGISTRATION_FILE`
 
-Path to the [application service registration file](#the-registration-file). The
+Path to the [application service registration file](#the-app-service-registration-file). The
 service reads `as_token` and `hs_token` from it.
 
 Alternatively, you can also set both tokens directly with `LIVEKIT_AS_TOKEN` and

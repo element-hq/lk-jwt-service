@@ -91,7 +91,7 @@ io.element.msc4512.proxy_url: "http://lk-jwt-service:8080"   # lk-jwt-service, a
 
 You may copy the above snippet as is, apart from the tokens and `proxy_url`.
 An explanation of what the different properties achieve, can be found on the
-[Configuration page](configuration.md#the-registration-file).
+[Configuration page](configuration.md#the-app-service-registration-file).
 
 The two tokens are required by both Synapse and lk-jwt-service. The easiest
 way to share them between these two is to supply the app service configuration
@@ -155,8 +155,9 @@ max_event_delay_duration: 24h
 
 The `matrix_rtc.transports` setting determines what clients receive on
 `/_matrix/client/v1/rtc/transports`. Details on the flow by which clients
-obtain and use tokens can be found in [How it works](how-it-works.md#joining-a-call).
-Note that `url` must be identical to `LIVEKIT_URL` ([step 3](#3-run-lk-jwt-service)), including the scheme and any trailing slash. See the
+obtain and use tokens can be found in [How it works](how-it-works.md#connecting-to-a-local-sfu).
+Note that `url` must be identical to `LIVEKIT_URL` ([step 3](#3-run-lk-jwt-service)),
+including the scheme and any trailing slash. See the
 [Synapse documentation](https://element-hq.github.io/synapse/latest/usage/configuration/config_documentation.html#matrix_rtc)
 for all available options.
 

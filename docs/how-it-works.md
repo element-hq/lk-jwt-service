@@ -25,7 +25,7 @@ extend a homeserver's functionality, independent of how the homeserver itself
 is implemented. lk-jwt-service provides the LiveKit endpoints of MatrixRTC as
 an application service, which allows them to be integrated into any homeserver
 that supports the application service API and the extensions below. You register
-the service with the homeserver through a [registration file](configuration.md#the-registration-file).
+the service with the homeserver through a [registration file](configuration.md#the-app-service-registration-file).
 
 lk-jwt-service uses the application service API for these things:
 
