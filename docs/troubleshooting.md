@@ -57,21 +57,12 @@ Only Synapse and the SFU need to be public, plus lk-jwt-service's
 
 ## Users of other homeservers can't join
 
-- **`403` right after they joined the room.** The service checks membership
-  against your homeserver's view of the room, and their join may not have
-  reached your homeserver over federation yet. This resolves itself once
-  federation catches up.
-- **`403` otherwise.** At least one of your users must be in the room, and
-  your homeserver must see the remote user as joined.
-- **Federation** must work between the two homeservers. Their homeserver
-  relays the token request to yours: it needs its own lk-jwt-service, or
-  Synapse ≥ 1.167.0, which relays by itself.
-- **Their homeserver has no SFU, and they can join but not send audio or
-  video.** They're using the
-  [fallback](how-it-works.md#joining-calls-when-your-homeserver-has-no-matrixrtc-backend)
-  to publish on your SFU, which you don't allow by default. To allow it, set
-  `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`. See
-  [Remote publishing](security.md#remote-publishing).
+
+| Symptom | Likely cause |
+|---|---|
+| `403` right after they joined the room | The service checks membership against your homeserver's view of the room, and their join may not have reached your homeserver over federation yet. This resolves itself once federation catches up. |
+| `403` otherwise | At least one of your users must be in the room, and your homeserver must see the remote user as joined. |
+| `502 M_UNKNOWN` | Federation doesn't  work between the two homeservers. The other homeserver relays its users' token request to your server. It needs its own lk-jwt-service, or Synapse ≥ 1.167.0, which relays by default. |
 
 ## Participants stay in the call after they've left
 
