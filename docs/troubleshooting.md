@@ -39,8 +39,9 @@ Only Synapse and the SFU need to be public, plus lk-jwt-service's
   Synapse serves it in addition to the stable endpoint, but only with
   `experimental_features.msc4143_enabled`. See
   [Supporting older clients](deployment.md#supporting-older-clients).
-- Ensure that you're using at least version 1.165.0 of Synapse. Older versions
-  don't support the stable transport type `m.livekit`.
+- Ensure that you're using at least version 1.167.0 of Synapse. Versions before
+  1.165.0 don't support the stable transport type `m.livekit` and versions before
+  1.167.0 don't support advertising the stable LiveKit endpoints.
 
 ## Token requests fail
 
@@ -53,7 +54,7 @@ Only Synapse and the SFU need to be public, plus lk-jwt-service's
 | `Unable to verify room membership` | The service couldn't verify room membership with Synapse. Check that `msc4502_enabled` is set in Synapse's configuration, that the app service registration file includes the `io.element.msc4502.scopes` entry, and that the service can actually reach Synapse's Client-Server API (either by resolving its URL from `.well-known` on `LIVEKIT_HS_SERVER_NAME`, or through an explicit override set in `LIVEKIT_CS_API_URL_OVERRIDES`). |
 | `Unable to resolve client-server API` | `.well-known` discovery of `LIVEKIT_HS_SERVER_NAME` failed. Set `LIVEKIT_CS_API_URL_OVERRIDES`. |
 | `Access to this room is not permitted` (403) | Working as intended if the user isn't in the room. Otherwise check the row about room membership verification above. |
-| `The request could not be authorised.` (401) | Only on the legacy endpoints: the service couldn't verify the user's OpenID token with their homeserver's Server-Server API. Look for `OpenIDUserInfo` error messages in the service's log. |
+| `The request could not be authorised.` (401) | If this happens on the legacy endpoints, the service couldn't verify the user's OpenID token with their homeserver's Server-Server API. Look for `OpenIDUserInfo` error messages in the service's log. |
 | `Unable to create room on SFU` | The service can't reach the SFU's API at `LIVEKIT_URL` (as `https://…`), or the API key and secret don't match the SFU's. |
 
 ## Users of other homeservers can't join
