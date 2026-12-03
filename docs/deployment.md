@@ -24,7 +24,7 @@ for now.
 
 ## 0. Requirements
 
-- **Synapse ≥ 1.165.0.**
+- **Synapse ≥ 1.167.0.**
 - **lk-jwt-service 0.11.0 or later.** Docker images can be obtained from
   `ghcr.io/element-hq/lk-jwt-service:<version>`. The `latest` tag points
   at the newest release whereas `latest-ci` is built from `main` and
