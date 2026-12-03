@@ -136,7 +136,7 @@ Whether it works depends on the remote operator's policy.
 
 Each participant announces that they're in a call with a membership event in
 the room. When a client disappears without saying goodbye (lost connection,
-crash, closed laptop), that membership would stay forever. To prevent this,
+crash, closed laptop), that membership would continue lingering. To prevent this,
 the client schedules a **delayed leave event** with its homeserver
 ([MSC4140](https://github.com/matrix-org/matrix-spec-proposals/pull/4140)).
 This is an event that the homeserver sends automatically unless it keeps being
