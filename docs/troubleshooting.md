@@ -79,17 +79,18 @@ Delegated leave events aren't working.
 
 - **Webhook.** In the SFU's configuration (`livekit.yaml`), `webhook.urls`
   must reach `/sfu_webhook` on the service, and `webhook.api_key` must be
-  `LIVEKIT_KEY`. Look for
-  `SFU webhook error` in the service's log.
+  `LIVEKIT_KEY`. Look for `SFU webhook error` in the service's log.
 - **Delayed events.** Synapse needs `max_event_delay_duration`.
 - **Several services, one SFU.** List every service in `webhook.urls`. All of
   them must use the SFU's webhook API key.
 - **Restarts.** Without `LIVEKIT_REDIS_URL`, delegated leave state is lost
-  when the service restarts.
+- **Restarts.** Without `LIVEKIT_REDIS_URL`, previously delegated delayed
+  leave events are lost when the service restarts.
 
 ## Media doesn't flow
 
-The token was issued, but participants can't see or hear each other. That's
-between the clients and LiveKit: check that the SFU's media ports are open,
-`rtc.use_external_ip`, and consider enabling TURN. See the
-[LiveKit documentation](https://docs.livekit.io/home/self-hosting/deployment/).
+The token was issued, but participants can't see or hear each other. This is
+an issue between the clients and the SFU. Check that the SFU's media ports
+are open, `rtc.use_external_ip`, and consider enabling TURN. See the
+[LiveKit documentation](https://docs.livekit.io/home/self-hosting/deployment/)
+for further information.
