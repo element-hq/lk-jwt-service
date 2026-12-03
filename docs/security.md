@@ -1,30 +1,31 @@
 # Security
 
-What lk-jwt-service protects, and which settings you control.
+This page summarizes what security properties lk-jwt-service protects,
+and which settings you can control as an operator.
 
 ## LiveKit room creation
 
 lk-jwt-service creates a LiveKit room on your SFU for each MatrixRTC
 [slot](how-it-works.md#glossary), which the participants' media goes through.
 
-Only lk-jwt-service may create LiveKit rooms on your SFU. This keeps your SFU
-from being used for arbitrary calls. It requires two things:
+It is important that room creation is gated by lk-jwt-service _exclusively_.
+This avoids your SFU being used for arbitrary calls and is achieved by the
+following:
 
 1. **`room.auto_create: false` in the LiveKit configuration.** Otherwise
-   LiveKit creates a room for anyone holding a valid token, whatever the
-   service decided. Tokens issued by lk-jwt-service never carry the
-   `roomCreate` permission, as required by
+   LiveKit automatically creates a room for anyone holding a valid token.
+   Note that tokens issued by lk-jwt-service never carry the `roomCreate`
+   permission, as required by
    [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md).
-2. **The service creates LiveKit rooms only for calls in Matrix rooms with at
-   least one of your users.** See [Room membership](#room-membership). On the
-   legacy endpoints, only your own users may cause LiveKit rooms to be
-   created.
+2. **On the legacy endpoints, the service only creates LiveKit rooms for
+  your own, local users.** See [Room membership](#room-membership)
+  for further details.
 
 ## Room membership
 
-Every token request is checked against your homeserver's view of the room:
-the user must be joined to it. For requests from users of other homeservers,
-at least one of your users must be in the room as well.
+Every token request is checked against your homeserver's view of the associated
+Matrix room. The requesting user must be joined to it. For requests from users of
+other homeservers, at least one of your local users must be in the room as well.
 
 ## Remote publishing
 
@@ -45,15 +46,15 @@ For the tokens issued to such remote users, it says:
 > SHOULD also be `true` if the requesting user is from a different server but
 > servers MAY decide to restrict publishing rights.
 
-**By default, lk-jwt-service doesn't let users of other homeservers publish**:
-they can watch and listen, but not send audio or video. You choose with
-`LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`:
+**By default, lk-jwt-service doesn't let users of other homeservers publish.**
+This means remote users can watch and listen, but not send audio or video
+themselves. You can change this behavior with `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`:
 
 | Setting | Effect |
 |---|---|
 | unset or empty (default) | Remote users may only subscribe. |
 | `a.example.org,b.example.org` | Only users of the listed homeservers may publish, e.g. other homeservers you operate. |
-| `*` | Users of any homeserver may publish, as the MSC recommends. Most helpful to the network; most use of your SFU. |
+| `*` | Users of any homeserver may publish. Most beneficial to the Matrix ecosystem but causes most load on your SFU. |
 
 Allowing it is what makes the
 [fallback](how-it-works.md#joining-calls-when-your-homeserver-has-no-matrixrtc-backend)
