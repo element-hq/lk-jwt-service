@@ -1,9 +1,10 @@
 # Deploying lk-jwt-service
 
 This guide adds MatrixRTC support, and with it voice and video calls, to an
-existing Synapse homeserver: a LiveKit SFU, lk-jwt-service as an application
-service, and the Synapse configuration that connects them. If you haven't yet, skim [How it works](how-it-works.md)
-first.
+existing Synapse homeserver. This includes a LiveKit SFU, lk-jwt-service as
+an application service, and the Synapse configuration that connects them.
+Details on how the different components interact may be found in
+[How it works](how-it-works.md).
 
 Already running lk-jwt-service? See
 [Upgrading an existing deployment](#upgrading-an-existing-deployment).
@@ -16,24 +17,25 @@ Already running lk-jwt-service? See
 | lk-jwt-service | Synapse and the SFU | Not public. Needs to reach Synapse's Client-Server API and the SFU. |
 | Synapse | the internet | Gains the `/rtc/transports` and `/rtc/livekit/*` endpoints. |
 
-Steps 1–5 set this up. Many clients in use today still need a little more:
-walk through [Supporting older clients](#supporting-older-clients) as well for
-now.
+Steps 1–5 below will walk you through achieving this setup. Note, however, that many
+clients in use today don't yet support the latest MatrixRTC specification. Therefore,
+it is recommended to also work through [Supporting older clients](#supporting-older-clients)
+for now.
 
 ## 0. Requirements
 
 - **Synapse ≥ 1.165.0.**
-- **lk-jwt-service, a release after 0.10.0.** Images:
-  `ghcr.io/element-hq/lk-jwt-service:<version>`; binaries for amd64 and arm64
-  are attached to each [release](https://github.com/element-hq/lk-jwt-service/releases).
-  `latest` points at the newest release; `latest-ci` is built from `main` and
-  may be unstable.
+- **lk-jwt-service 0.11.0 or later.** Docker images can be obtained from
+  `ghcr.io/element-hq/lk-jwt-service:<version>`. The `latest` tag points
+  at the newest release whereas `latest-ci` is built from `main` and
+  may be unstable. Binaries for amd64 and arm64 are attached to each
+  [release](https://github.com/element-hq/lk-jwt-service/releases).
 - **A LiveKit SFU** ([livekit/livekit](https://github.com/livekit/livekit)),
   with a DNS name and a TLS certificate for its WebSocket endpoint.
 
 ## 1. Configure the LiveKit SFU
 
-Choose an API key name and generate a secret (e.g. `openssl rand -hex 32`).
+Choose an API key name and generate a secret (e.g. via `openssl rand -hex 32`).
 lk-jwt-service uses the same pair to sign tokens and to verify webhooks.
 
 ```yaml
@@ -64,11 +66,11 @@ webhook:
 - Put the SFU's WebSocket port behind your TLS reverse proxy (e.g.
   `wss://matrix-rtc.example.com` → `livekit:7880`) and open the media ports in your
   firewall. For users behind restrictive firewalls, enable LiveKit's TURN
-  server. See the [LiveKit deployment docs](https://docs.livekit.io/home/self-hosting/deployment/).
+  server. See also the [LiveKit deployment docs](https://docs.livekit.io/home/self-hosting/deployment/).
 
 ## 2. Create the application service registration
 
-Generate two random tokens (e.g. `openssl rand -hex 32` twice) and write the
+Generate two random tokens (e.g. by calling `openssl rand -hex 32` twice) and write the
 registration file:
 
 ```yaml
@@ -87,13 +89,14 @@ io.element.msc4512.proxy_prefix: "rtc/livekit"
 io.element.msc4512.proxy_url: "http://lk-jwt-service:8080"   # lk-jwt-service, as reachable from Synapse
 ```
 
-Copy it as is, apart from the tokens and `proxy_url`. What each field does
-is described in [Configuration](configuration.md#the-registration-file).
+You may copy the above snippet as is, apart from the tokens and `proxy_url`.
+An explanation of what the different properties achieve, can be found on the
+[Configuration page](configuration.md#the-registration-file).
 
-Both Synapse and lk-jwt-service need the tokens. The easiest way is to give
-both the same file; with Docker, mount it as a
-[secret](https://docs.docker.com/compose/how-tos/use-secrets/) into both
-containers.
+The two tokens are required by both Synapse and lk-jwt-service. The easiest
+way to share them between these two is to supply the app service configuration
+file in `LIVEKIT_AS_REGISTRATION_FILE` when starting lk-jwt-service. With Docker,
+you can mount the file as a [secret](https://docs.docker.com/compose/how-tos/use-secrets/) into both containers.
 
 ## 3. Run lk-jwt-service
 
@@ -112,21 +115,20 @@ docker run -p 8080:8080 \
 `url` in Synapse's transports** ([step 4](#4-configure-synapse)).
 
 **`LIVEKIT_HS_SERVER_NAME` is your Matrix domain**, the `server_name` from
-Synapse's `homeserver.yaml` (as in `@alice:example.com`), not the host Synapse
-runs on.
+Synapse's `homeserver.yaml` (which is the domain part in e.g. `@alice:example.com`),
+not the host Synapse runs on.
 
-If Synapse is on the same internal network, let the service reach it directly
+If Synapse is on the same internal network, you can let lk-jwt-service reach it directly
 with `LIVEKIT_CS_API_URL_OVERRIDES=example.com=http://synapse:8008`. Otherwise
-it finds Synapse through `.well-known`. All variables, e.g. `LIVEKIT_REDIS_URL`
-to keep state across restarts, are in [Configuration](configuration.md).
+it will try to resolve Synapse through `.well-known` discovery.
+
+For details on further available configuration options for lk-jwt-service, see [Configuration](configuration.md).
 
 > [!TIP]
-> **Users of other homeservers can only watch and listen on your SFU by
-> default.** [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md)
-> recommends letting them publish, so that users of homeservers without an
-> SFU can take part in calls. To allow it, set
-> `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS` to `*` or to a list of homeservers.
-> See [Remote publishing](security.md#remote-publishing).
+> **By default, users of other homeservers can only watch and listen on your SFU
+> but not publish media themselves.** To allow users on homeservers without an SFU
+> to use your own SFU as a fallback for publishing, set `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`.
+> Further details can be found under [Remote publishing](security.md#remote-publishing).
 
 ## 4. Configure Synapse
 
@@ -143,26 +145,26 @@ matrix_rtc:
   transports:
     - type: m.livekit
       url: wss://matrix-rtc.example.com
-  # Synapse ≥ 1.167.0: tells clients the stable endpoints are available.
+  # Lets clients know that Synapse supports the stable form of the LiveKit endpoints which
+  # is included in lk-jwt-service 0.10.0 and above.
   advertise_msc4195_stable: true
 
 # Delayed events (MSC4140) must be enabled for delegated leave events.
 max_event_delay_duration: 24h
 ```
 
-`matrix_rtc.transports` is what clients get from
-`/_matrix/client/v1/rtc/transports`. With an `m.livekit` transport, clients
-request tokens through Synapse, as described in
-[How it works](how-it-works.md#joining-a-call). Its `url` must be identical
-to `LIVEKIT_URL` ([step 3](#3-run-lk-jwt-service)), including the scheme and any trailing slash. See the
+The `matrix_rtc.transports` setting determines what clients receive on
+`/_matrix/client/v1/rtc/transports`. Details on the flow by which clients
+obtain and use tokens can be found in [How it works](how-it-works.md#joining-a-call).
+Note that `url` must be identical to `LIVEKIT_URL` ([step 3](#3-run-lk-jwt-service)), including the scheme and any trailing slash. See the
 [Synapse documentation](https://element-hq.github.io/synapse/latest/usage/configuration/config_documentation.html#matrix_rtc)
-for all options.
+for all available options.
 
 Element Call and other clients need further Synapse settings, such as rate
 limits suited to calls. These are covered in the
 [Element Call self-hosting guide](https://github.com/element-hq/element-call/blob/main/docs/self_hosting.md).
 
-Restart Synapse after changing the configuration.
+Make sure to restart Synapse after changing its configuration.
 
 ## 5. Verify
 
@@ -180,19 +182,17 @@ Restart Synapse after changing the configuration.
    membership means the request reached the service.
 4. **A call works.** Start a call between two users of your homeserver, then
    with a user of another homeserver. Close one client's tab without hanging
-   up: the other participants should see them leave shortly after.
+   up. The other participants should see them leave shortly after.
 
-Something not working? See [Troubleshooting](troubleshooting.md).
+Anything not working? See [Troubleshooting](troubleshooting.md).
 
 ## Supporting older clients
 
-Recommended for now. Clients such as Element Call before 0.28.1 don't request
-tokens through the homeserver. They call lk-jwt-service directly at a
-`livekit_service_url`, using the legacy endpoints `/sfu/get` and `/get_token`.
-Some of them understand `m.livekit` transports, others only the older
-`livekit` type. This also affects your users: when a participant on another
-homeserver uses such a client, it needs your `livekit_service_url` to watch
-and listen to your users.
+Some clients and servers might only support the unstable `livekit` transport
+type from earlier versions of [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md). Some implementations
+might also not yet support the Client-Server and Server-Server endpoints
+and still rely on calling the legacy `/sfu/get` and `/get_token` endpoints
+on lk-jwt-service directly.
 
 Add a `livekit_service_url` to the `m.livekit` transport, add a `livekit`
 transport, and serve the older, unstable `/rtc/transports` endpoint too:
@@ -212,8 +212,11 @@ matrix_rtc:
       livekit_service_url: https://matrix-rtc.example.com/livekit/jwt
 ```
 
-Then make lk-jwt-service public under the path of `livekit_service_url`,
-stripping the prefix. With Caddy:
+Additionally, expose lk-jwt-service publicly so that older clients can reach it
+without going through Synapse. This must happen under the path given in
+`livekit_service_url`.
+
+As an example, with Caddy you could achieve this via:
 
 ```caddy
 matrix-rtc.example.com {
@@ -226,7 +229,7 @@ matrix-rtc.example.com {
 }
 ```
 
-With nginx:
+With nginx, on the other hand, the setup would look as follows:
 
 ```nginx
 location /livekit/jwt/ {
@@ -237,25 +240,20 @@ location /livekit/jwt/ {
 }
 ```
 
-Check it: `https://matrix-rtc.example.com/livekit/jwt/healthz` returns `200`.
-
-The legacy endpoints check room membership like the others, but only issue
-publishing tokens to your own users. Once you no longer need to support these clients, remove the
-`livekit_service_url`s, the `livekit` transport, `msc4143_enabled` and the
-public route.
+Once applied, verify the setup by checking that `https://matrix-rtc.example.com/livekit/jwt/healthz` returns `200`.
 
 ## Upgrading an existing deployment
 
 > [!IMPORTANT]
-> **Releases after 0.10.0 only run as an application service** and don't
-> start without `LIVEKIT_HS_SERVER_NAME` and the application service tokens.
-> You're affected if none of `LIVEKIT_HS_SERVER_NAME`,
-> `LIVEKIT_AS_REGISTRATION_FILE` and `LIVEKIT_AS_TOKEN` is set, or if you run
-> a version older than 0.7.0.
+> **Releases starting from 0.11.0 only run as an application service** and don't
+> run without `LIVEKIT_HS_SERVER_NAME` and the application service tokens.
+> You're affected by this if none of `LIVEKIT_HS_SERVER_NAME`,
+> `LIVEKIT_AS_REGISTRATION_FILE` and `LIVEKIT_AS_TOKEN` is set in your
+> deployment, or if you run a version older than 0.7.0.
 
-Keep your existing setup in place, and with the upgrade:
+To migrate your deployment, perform the following steps:
 
-1. Create the registration and load it in Synapse
+1. Create the app service registration file and load it in Synapse
    ([step 2](#2-create-the-application-service-registration)).
 2. Add `LIVEKIT_HS_SERVER_NAME` and `LIVEKIT_AS_REGISTRATION_FILE`, and remove
    `LIVEKIT_FULL_ACCESS_HOMESERVERS` ([step 3](#3-run-lk-jwt-service)):
@@ -267,18 +265,20 @@ Keep your existing setup in place, and with the upgrade:
    +LIVEKIT_AS_REGISTRATION_FILE=/run/secrets/lk-jwt-service-registration.yaml
    ```
 
-   If you listed other homeservers there, their users can now only watch and
-   listen on your SFU, and need their own lk-jwt-service to start calls. See
-   [Several homeservers sharing one SFU](how-it-works.md#several-homeservers-sharing-one-sfu).
+   If you previously listed other homeservers in `LIVEKIT_FULL_ACCESS_HOMESERVERS`,
+   their users can now only watch and listen on your SFU. Their own homeserver will need
+   its own lk-jwt-service for them to be able to start calls. Note that an SFU may be shared
+   among multiple servers as described in [Several homeservers sharing one SFU](how-it-works.md#several-homeservers-sharing-one-sfu).
 
-   Already running as an application service on 0.10.0? Only remove
-   `LIVEKIT_FULL_ACCESS_HOMESERVERS`. Note that 0.10.0 let users of any other
-   homeserver publish by default; set `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS=*`
-   to keep that.
+   If you're already running lk-jwt-service as an application service on 0.10.0, you only
+   need to remove `LIVEKIT_FULL_ACCESS_HOMESERVERS`. Note that 0.10.0 let users
+   of any other homeserver publish on your SFU by default whereas 0.11.0 disables remote
+   publishing by default. If you want to allow remote publishing, set
+   `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`.
 3. Enable the Synapse features and advertise an `m.livekit` transport
-   ([step 4](#4-configure-synapse)), and add the SFU webhook if you don't have
-   one ([step 1](#1-configure-the-livekit-sfu)).
+   ([step 4](#4-configure-synapse)). Also add the SFU webhook if you don't
+   already have one ([step 1](#1-configure-the-livekit-sfu)).
 4. Keep your public route and any `.well-known` `rtc_foci` entry: older
    clients still use them. See [Supporting older clients](#supporting-older-clients).
 
-Participants in calls that are running during the upgrade may have to rejoin.
+Note that participants in calls that are running during the upgrade may have to rejoin.
