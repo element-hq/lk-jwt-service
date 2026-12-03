@@ -78,8 +78,7 @@ Delegated leave events aren't working.
 
 ## Media doesn't flow
 
-The token was issued, but participants can't see or hear each other. This is
-an issue between the clients and the SFU. Check that the SFU's media ports
-are open, `rtc.use_external_ip`, and consider enabling TURN. See the
-[LiveKit documentation](https://docs.livekit.io/home/self-hosting/deployment/)
-for further information.
+| Symptom | Likely cause |
+|---|---|
+| Remote users cannot send audio or video | The other homeserver has no SFU. Its users rely on the [fallback](how-it-works.md#joining-calls-when-your-homeserver-has-no-matrixrtc-backend) to publish on your SFU, which you don't allow. To allow it, set `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`. See [Remote publishing](security.md#remote-publishing) for further details. |
+| Otherwise | An issue exists between the clients and the SFU. Check that the SFU's media ports are open, `rtc.use_external_ip`, and consider enabling TURN. See the [LiveKit documentation](https://docs.livekit.io/home/self-hosting/deployment/) for further information. |
