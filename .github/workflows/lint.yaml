@@ -25,6 +25,23 @@ jobs:
       - name: clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+  links:
+    timeout-minutes: 10
+    name: Markdown links
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check links
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          # Checks relative links, heading anchors and external URLs.
+          args: --no-progress --include-fragments '**/*.md'
+          fail: true
+
   zizmor:
     name: zizmor
     runs-on: ubuntu-latest
