@@ -2,7 +2,8 @@
 
 ## Build and test
 
-The service is written in Rust. With a [Rust toolchain](https://rustup.rs):
+The service is written in Rust. With a [Rust toolchain](https://rustup.rs)
+installed, you can build it and run the tests via:
 
 ```sh
 cargo build --release
@@ -13,14 +14,14 @@ cargo test                               # unit tests
 cargo xtask e2e                          # end-to-end tests, needs Docker
 ```
 
-- [`integration-tests`](../integration-tests) runs the service binary against
-  a fake homeserver, SFU and Redis. See its [README](../integration-tests/README.md).
-- [`e2e-tests`](../e2e-tests) runs two Synapse homeservers, two LiveKit SFUs
-  and two instances of the service with Docker Compose, and tests the
-  endpoints including federation. See its [README](../e2e-tests/README.md).
-  Its configuration files in [`e2e-tests/docker`](../e2e-tests/docker) are
-  commented and a good reference for a deployment, apart from the
-  test-only settings marked there.
+- [`integration-tests`](../integration-tests) run the service binary against
+  a fake homeserver, SFU and Redis. See the [README](../integration-tests/README.md)
+  for more details.
+- [`e2e-tests`](../e2e-tests) run two Synapse homeservers, two LiveKit SFUs
+  and two instances of the service with Docker Compose, and test all
+  endpoints, including federation. See the [README](../e2e-tests/README.md)
+  for further information. The configuration files in [`e2e-tests/docker`](../e2e-tests/docker)
+  include comments and are a good reference for setting up a deployment.
 
 ## Local stack with Element Call
 
