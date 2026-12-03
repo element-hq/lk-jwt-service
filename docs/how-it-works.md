@@ -109,7 +109,7 @@ its own homeserver's users.
 
 ### Joining calls when your homeserver has no MatrixRTC backend
 
-The same federation path makes a fallback possible. [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md)
+The same federation path makes a fallback possible. [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/pull/4195)
 lets clients use a remote SFU found in another participant's membership event
 for **publishing** too, so a call works as long as at least one participant's
 homeserver provides an SFU. A user whose homeserver has no SFU of its own then
@@ -206,7 +206,7 @@ unstable implementations to the final ones. Two things change on the way:
 | Term | Meaning |
 |---|---|
 | **SFU** | Selective Forwarding Unit: a media server that forwards each participant's audio and video to the others. LiveKit is an SFU. |
-| **MatrixRTC transport** | How participants exchange media, e.g. through a LiveKit SFU. The homeserver advertises its transports on `/rtc/transports`, configured in Synapse's `matrix_rtc.transports` config setting. `m.livekit` is the stable type. `livekit` is the unstable type from earlier versions of [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md) that older clients still use. |
+| **MatrixRTC transport** | How participants exchange media, e.g. through a LiveKit SFU. The homeserver advertises its transports on `/rtc/transports`, configured in Synapse's `matrix_rtc.transports` config setting. `m.livekit` is the stable type. `livekit` is the unstable type from earlier versions of [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/pull/4195) that older clients still use. |
 | **Application service** | A program registered with a homeserver that extends its functionality. |
 | **MatrixRTC slot** | Where a MatrixRTC session takes place in a Matrix room, e.g. `m.call#room` for the room's call. Each slot maps to one LiveKit room on the SFU. |
 | **Local user** | A user of the homeserver lk-jwt-service is registered with. Local users may always publish, and can have their delayed leave events managed. |
