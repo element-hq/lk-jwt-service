@@ -51,7 +51,7 @@ keys:
   lk-jwt-service: <secret>        # or via the LIVEKIT_KEYS env variable
 
 room:
-  auto_create: false              # required, see below
+  auto_create: false              # recommended, see below
 
 webhook:
   api_key: lk-jwt-service         # must match LIVEKIT_KEY of lk-jwt-service
@@ -59,7 +59,7 @@ webhook:
     - http://lk-jwt-service:8080/sfu_webhook
 ```
 
-- **`room.auto_create: false` is required**, so that only lk-jwt-service
+- **`room.auto_create: false` is recommended**, so that only lk-jwt-service
   creates LiveKit rooms. See [Security](security.md#livekit-room-creation).
 - **The webhook** is needed for [delegated leave events](how-it-works.md#leaving-a-call-delegated-leave-events).
   Its URL only has to be reachable from the SFU, not from the internet.
