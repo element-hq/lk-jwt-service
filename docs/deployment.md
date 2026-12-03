@@ -194,8 +194,10 @@ might also not yet support the Client-Server and Server-Server endpoints
 and still rely on calling the legacy `/sfu/get` and `/get_token` endpoints
 on lk-jwt-service directly.
 
-Add a `livekit_service_url` to the `m.livekit` transport, add a `livekit`
-transport, and serve the older, unstable `/rtc/transports` endpoint too:
+To ensure these clients and servers can interact with your own server,
+add the `livekit_service_url` parameter as well as the `livekit`transport
+to your Synapse configuration. Additionally, make sure to also serve the
+unstable `/rtc/transports` endpoint too.
 
 ```yaml
 # homeserver.yaml
