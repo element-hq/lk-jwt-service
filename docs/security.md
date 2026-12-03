@@ -54,13 +54,7 @@ themselves. You can change this behavior with `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESE
 |---|---|
 | unset or empty (default) | Remote users may only subscribe. |
 | `a.example.org,b.example.org` | Only users of the listed homeservers may publish, e.g. other homeservers you operate. |
-| `*` | Users of any homeserver may publish. Most beneficial to the Matrix ecosystem but causes most load on your SFU. |
-
-Allowing it is what makes the
-[fallback](how-it-works.md#joining-calls-when-your-homeserver-has-no-matrixrtc-backend)
-work for homeservers without a MatrixRTC backend. The cost is your SFU's
-bandwidth and processing: anyone who can get into a room with one of your
-users, for example a public room, can use it.
+| `*` | Users of any homeserver may publish. Your server provides a [fallback](how-it-works.md#joining-calls-when-your-homeserver-has-no-matrixrtc-backend) for other servers that don't operate an SFU. Most beneficial to the Matrix ecosystem but causes most load on your SFU. Anyone who can get into a room with one of your users, for example a public room, can use your SFU. |
 
 Regardless of this setting:
 
@@ -80,8 +74,8 @@ Regardless of this setting:
 The LiveKit access tokens (JWTs) issued by the service:
 
 - are valid for one LiveKit room, which corresponds to one MatrixRTC slot in
-  one Matrix room;
-- never allow creating or deleting LiveKit rooms;
+  one Matrix room,
+- never allow creating or deleting LiveKit rooms,
 - don't allow participants to change their own name, metadata or attributes,
   unless you set `LIVEKIT_CAN_UPDATE_OWN_METADATA=true`
   ([MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md)
@@ -95,13 +89,13 @@ The LiveKit access tokens (JWTs) issued by the service:
 | `as_token`, `hs_token` | Synapse and lk-jwt-service |
 
 - Pass the tokens and the LiveKit secret to lk-jwt-service as files, e.g. as
-  Docker [secrets](https://docs.docker.com/compose/how-tos/use-secrets/):
-  `LIVEKIT_AS_REGISTRATION_FILE` rather than `LIVEKIT_AS_TOKEN` and
+  Docker [secrets](https://docs.docker.com/compose/how-tos/use-secrets/).
+  Use `LIVEKIT_AS_REGISTRATION_FILE` rather than `LIVEKIT_AS_TOKEN` and
   `LIVEKIT_HS_TOKEN`, and `LIVEKIT_SECRET_FROM_FILE` rather than
   `LIVEKIT_SECRET`. Environment variables are easy to expose, e.g. through
   `docker inspect`.
 - Anyone with the `hs_token` can send requests to the service as if they were
-  your homeserver. Anyone with the `as_token` can act as any of your users
-  within the registration's scope. Treat both like passwords.
+  your homeserver. Anyone with the `as_token` can impersonate any of your local
+  users on the Client-Server API. Treat both like passwords.
 - `LIVEKIT_INSECURE_SKIP_VERIFY_TLS` disables certificate checks on outgoing
   requests. Never use it in production.
