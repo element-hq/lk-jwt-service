@@ -27,16 +27,19 @@ an application service, which allows them to be integrated into any homeserver
 that supports the application service API and the extensions below. You register
 the service with the homeserver through a [registration file](configuration.md#the-registration-file).
 
-lk-jwt-service uses the application service API for three things:
+lk-jwt-service uses the application service API for these things:
 
 1. **Receiving requests.** Clients don't call lk-jwt-service directly. They
    call their homeserver, which forwards the LiveKit endpoints of the
    Client-Server and Server-Server API to the service
    ([MSC4512](https://github.com/matrix-org/matrix-spec-proposals/pull/4512)).
-2. **Checking membership.** Before issuing a token, the service asks the
+1. **Making federation requests.** When local users request a token for
+  a remote server's SFU, the service obtains it by calling the LiveKit token
+  API on the remote server's Server-Server API.
+1. **Checking membership.** Before issuing a token, the service asks the
    homeserver whether the user is in the room, without joining any room
    itself ([MSC4502](https://github.com/matrix-org/matrix-spec-proposals/pull/4502)).
-3. **Acting for your users.** The service restarts and sends a user's delegated
+1. **Acting for your users.** The service restarts and sends a user's delegated
    delayed leave event, which only that user (or a privileged application service
    acting for them) may do.
 
@@ -65,7 +68,7 @@ sequenceDiagram
 ```
 
 1. The client asks its homeserver which transports it offers. The homeserver
-   answers with what you configured in `matrix_rtc.transports`: for LiveKit,
+   answers with what you configured in `matrix_rtc.transports`, most importantly
    the SFU's WebSocket URL.
 2. The client requests a token through the homeserver, naming the room, the
    call and the SFU URL.
@@ -74,16 +77,12 @@ sequenceDiagram
 4. The client connects to the SFU directly. Call media never passes through
    the homeserver or lk-jwt-service.
 
-Only lk-jwt-service creates LiveKit rooms. That's why the SFU must have
-`auto_create` disabled: otherwise anyone holding a token could create LiveKit
-rooms.
-
 ## Joining a call on another homeserver's SFU
 
 Each participant normally publishes on their own homeserver's SFU. To watch
 and listen to others, a client connects to *their* SFUs as well. It learns
 about them from the other participants' call membership events, and asks its
-own homeserver for a token for each one:
+own homeserver for a token for each one.
 
 ```mermaid
 sequenceDiagram
@@ -104,9 +103,9 @@ sequenceDiagram
     C->>RS: connect
 ```
 
-The remote lk-jwt-service checks Matrix room membership: it only issues
-tokens to users who share the Matrix room with at least one of its
-homeserver's users.
+The remote lk-jwt-service checks Matrix room membership and only
+issues tokens to users who share the Matrix room with at least one of
+its own homeserver's users.
 
 ### Joining calls when your homeserver has no MatrixRTC backend
 
@@ -117,16 +116,16 @@ homeserver provides an SFU. A user whose homeserver has no SFU of its own then
 gets their token from the remote homeserver, relayed over federation, and
 publishes on that SFU.
 
-- **Join, not start.** The SFU is found through a participant who is already
-  in the call, so somebody with an SFU must be there first.
-- **No delegated leave.** Delayed leave events are only managed for the SFU
-  homeserver's own users.
-- **The SFU operator decides.** The MSC says servers **SHOULD** let remote
-  users publish and **MAY** restrict this. lk-jwt-service only lets them watch
-  and listen by default; operators allow publishing with
-  `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`. See
-  [Remote publishing](security.md#remote-publishing).
-- **The homeserver without a MatrixRTC backend must pass the request on.**
+- **Join, not start.** The remote SFU is only discovered through a participant who
+  is already in the call. So somebody with an SFU must start the call first.
+- **No delegated leave.** Delayed leave events are only managed for the
+  local users of the homeserver owning the SFU.
+- **The SFU operator decides.** By default, lk-jwt-service only
+  lets remote users subscribe to media. Operators can allow publishing
+  with `LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS`. See
+  [Remote publishing](security.md#remote-publishing) for further
+  details.
+- **The homeserver without a MatrixRTC backend must pass token requests on over federation.**
   Synapse does this by itself from 1.167.0, without lk-jwt-service
   ([synapse#20569](https://github.com/element-hq/synapse/pull/20569)).
 
@@ -139,8 +138,8 @@ Each participant announces that they're in a call with a membership event in
 the room. When a client disappears without saying goodbye (lost connection,
 crash, closed laptop), that membership would stay forever. To prevent this,
 the client schedules a **delayed leave event** with its homeserver
-([MSC4140](https://github.com/matrix-org/matrix-spec-proposals/pull/4140)):
-an event that the homeserver sends automatically unless it keeps being
+([MSC4140](https://github.com/matrix-org/matrix-spec-proposals/pull/4140)).
+This is an event that the homeserver sends automatically unless it keeps being
 postponed.
 
 The client then hands responsibility for it to lk-jwt-service:
@@ -168,13 +167,13 @@ postponing the event. When the SFU reports through its webhook that the
 participant has left, the service sends the event immediately, and everyone
 in the room sees that the participant has left.
 
-This needs two things:
+For this to work, two things are required:
 
-- The SFU's **webhook** must reach lk-jwt-service. Without it, the service
-  doesn't notice disconnects. `LIVEKIT_SANITY_CHECK_INTERVAL_SECONDS` makes the
-  service poll the SFU as a fallback.
+- The SFU's **webhook** must reach lk-jwt-service. Without this, the service
+  doesn't notice participants disconnecting. `LIVEKIT_SANITY_CHECK_INTERVAL_SECONDS`
+  makes the service poll the SFU as a fallback.
 - The homeserver must allow delayed events (`max_event_delay_duration` in
-  Synapse).
+  Synapse's configuration).
 
 ### Several homeservers sharing one SFU
 
@@ -182,7 +181,9 @@ An application service belongs to one homeserver, so each homeserver needs
 its own lk-jwt-service. They can share a LiveKit SFU. LiveKit sends its
 webhook to every URL in `webhook.urls`, but signs them all with a single API
 key, so all services sharing the SFU must use that key pair.
-
+its own lk-jwt-service. They can share a single LiveKit SFU, however. LiveKit
+sends its webhook to every URL in `webhook.urls`, but signs them all with a
+single API key, so all services sharing the SFU must use that one key pair.
 ## Where this fits in the MatrixRTC rollout
 
 The MatrixRTC proposals have been accepted, and clients are moving from their
@@ -191,23 +192,24 @@ unstable implementations to the final ones. Two things change on the way:
 - **How clients announce that they're in a call.** Today this uses room state
   events. Matrix 2.0 moves to sticky events
   ([MSC4354](https://github.com/matrix-org/matrix-spec-proposals/pull/4354)).
-  This is a change between clients; your deployment stays the same, and
+  This is a change between clients. Your deployment stays the same, and
   lk-jwt-service supports both.
 - **How clients get tokens.** Older clients call lk-jwt-service directly
   (`livekit_service_url`). Current clients go through the homeserver, as
   described above. Which path a client takes depends on the transports you
   advertise, which is why the recommended configuration lists both for now.
-  See [Supporting older clients](deployment.md#supporting-older-clients).
+  See [Supporting older clients](deployment.md#supporting-older-clients) for
+  more details.
 
 ## Glossary
 
 | Term | Meaning |
 |---|---|
-| **SFU** | Selective Forwarding Unit: a media server that forwards each participant's audio and video to the others. Here: LiveKit. |
-| **MatrixRTC transport** | How participants exchange media, e.g. through a LiveKit SFU. The homeserver advertises its transports on `/rtc/transports`, configured in Synapse's `matrix_rtc.transports`. `m.livekit` is the current type; `livekit` is the deprecated one older clients understand. |
+| **SFU** | Selective Forwarding Unit: a media server that forwards each participant's audio and video to the others. LiveKit is an SFU. |
+| **MatrixRTC transport** | How participants exchange media, e.g. through a LiveKit SFU. The homeserver advertises its transports on `/rtc/transports`, configured in Synapse's `matrix_rtc.transports` config setting. `m.livekit` is the stable type. `livekit` is the unstable type from earlier versions of [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md) that older clients still use. |
 | **Application service** | A program registered with a homeserver that extends its functionality. |
 | **MatrixRTC slot** | Where a MatrixRTC session takes place in a Matrix room, e.g. `m.call#room` for the room's call. Each slot maps to one LiveKit room on the SFU. |
-| **Local user** | A user of the homeserver lk-jwt-service is registered with. Local users may always publish, cause LiveKit rooms to be created, and can have their delayed leave events managed. |
+| **Local user** | A user of the homeserver lk-jwt-service is registered with. Local users may always publish, and can have their delayed leave events managed. |
 | **Remote user** | A user of another homeserver whose token request is relayed over federation. |
 | **Delayed event** | An event the homeserver sends automatically after a timeout unless it's postponed (MSC4140). |
 | **Delegated leave** | lk-jwt-service managing a participant's delayed leave event based on what the SFU reports. |
