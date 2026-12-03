@@ -2,7 +2,7 @@
 
 Black-box integration tests for lk-jwt-service. The suite builds the real
 service binary, runs it as a separate process and talks to it exclusively
-over its external HTTP interface. The services outgoing interfaces are
+over its external HTTP interface. The service's outgoing interfaces are
 connected to fake services that are used to configure the environment
 and verify test results.
 
