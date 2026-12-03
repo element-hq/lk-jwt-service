@@ -280,7 +280,7 @@ To migrate your deployment, perform the following steps:
 3. Enable the Synapse features and advertise an `m.livekit` transport
    ([step 4](#4-configure-synapse)). Also add the SFU webhook if you don't
    already have one ([step 1](#1-configure-the-livekit-sfu)).
-4. Keep your public route and any `.well-known` `rtc_foci` entry: older
-   clients still use them. See [Supporting older clients](#supporting-older-clients).
+4. Keep your public route and any `rtc_foci` entry in `.well-known`. Older
+   clients may still use them. See [Supporting older clients](#supporting-older-clients).
 
 Note that participants in calls that are running during the upgrade may have to rejoin.
