@@ -21,7 +21,7 @@ the SFU:
   Unless [remote publishing](#remote-publishing) is enabled, these are only
   local users of your homeserver.
 
-As required by [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md),
+As required by [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/pull/4195),
 lk-jwt-service never sets the `roomCreate` permission on tokens. However,
 the `room.auto_create` LiveKit configuration option trumps the token permission.
 We recommend setting **`room.auto_create: false` in the LiveKit configuration**
@@ -35,7 +35,7 @@ other homeservers, at least one of your local users must be in the room as well.
 
 ## Remote publishing
 
-[MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md)
+[MSC4195](https://github.com/matrix-org/matrix-spec-proposals/pull/4195)
 lets a call work as long as *one* participant's homeserver provides an SFU:
 
 > Clients SHOULD use a local SFU discovered via their home server's
@@ -84,7 +84,7 @@ The LiveKit access tokens (JWTs) issued by the service:
 - never allow creating or deleting LiveKit rooms,
 - don't allow participants to change their own name, metadata or attributes,
   unless you set `LIVEKIT_CAN_UPDATE_OWN_METADATA=true`
-  ([MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md)
+  ([MSC4195](https://github.com/matrix-org/matrix-spec-proposals/pull/4195)
   recommends `false`).
 
 ## Secrets

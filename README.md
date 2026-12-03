@@ -5,7 +5,7 @@ SFU to your homeserver**, enabling voice and video calls such as [Element Call](
 It runs as an application service next to your
 homeserver and serves the LiveKit endpoints of the Matrix Client-Server and
 Server-Server API
-([MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md)).
+([MSC4195](https://github.com/matrix-org/matrix-spec-proposals/pull/4195)).
 Clients ask your homeserver for access to a call; the homeserver passes the
 request on to lk-jwt-service, which checks it and issues a LiveKit access
 token.

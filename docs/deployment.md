@@ -190,7 +190,7 @@ Anything not working? See [Troubleshooting](troubleshooting.md).
 ## Supporting older clients
 
 Some clients and servers might only support the unstable `livekit` transport
-type from earlier versions of [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/blob/main/proposals/4195-matrixrtc-livekit.md). Some implementations
+type from earlier versions of [MSC4195](https://github.com/matrix-org/matrix-spec-proposals/pull/4195). Some implementations
 might also not yet support the Client-Server and Server-Server endpoints
 and still rely on calling the legacy `/sfu/get` and `/get_token` endpoints
 on lk-jwt-service directly.
