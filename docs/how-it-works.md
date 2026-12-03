@@ -1,9 +1,7 @@
 # How it works
 
 This page explains how lk-jwt-service fits between Matrix clients, your
-homeserver and a LiveKit SFU. Read it before you deploy, and come back to it
-when something doesn't work: most problems are a broken link in one of the
-paths below.
+homeserver and a LiveKit SFU.
 
 ## The components
 
@@ -16,32 +14,31 @@ paths below.
   the LiveKit room if needed, and issues a LiveKit access token (a JWT). It
   also makes sure call memberships are cleaned up when a participant
   disappears.
-- **LiveKit SFU.** A Selective Forwarding Unit: it receives each participant's
-  media and forwards it to the others. It only lets in clients with a valid
+- **LiveKit SFU.** A Selective Forwarding Unit. It receives each participant's
+  media and forwards it to the others. It only grants access to clients with a valid
   token.
 
 ### Why an application service?
 
 [Application services](https://spec.matrix.org/v1.19/application-service-api/)
 extend a homeserver's functionality, independent of how the homeserver itself
-is implemented. lk-jwt-service adds the LiveKit endpoints of MatrixRTC this
-way, so it works with any homeserver that supports the application service
-API and the extensions below. You register it with the homeserver through a
-[registration file](configuration.md#the-registration-file).
+is implemented. lk-jwt-service provides the LiveKit endpoints of MatrixRTC as
+an application service, which allows them to be integrated into any homeserver
+that supports the application service API and the extensions below. You register
+the service with the homeserver through a [registration file](configuration.md#the-registration-file).
 
-lk-jwt-service uses this for three things:
+lk-jwt-service uses the application service API for three things:
 
 1. **Receiving requests.** Clients don't call lk-jwt-service directly. They
    call their homeserver, which forwards the LiveKit endpoints of the
-   Client-Server API to the service, and those of the Server-Server API for
-   requests from other homeservers
+   Client-Server and Server-Server API to the service
    ([MSC4512](https://github.com/matrix-org/matrix-spec-proposals/pull/4512)).
 2. **Checking membership.** Before issuing a token, the service asks the
    homeserver whether the user is in the room, without joining any room
    itself ([MSC4502](https://github.com/matrix-org/matrix-spec-proposals/pull/4502)).
-3. **Acting for your users.** It can restart and send a user's delayed leave
-   event, which only that user (or an application service acting for them)
-   may do.
+3. **Acting for your users.** The service restarts and sends a user's delegated
+   delayed leave event, which only that user (or a privileged application service
+   acting for them) may do.
 
 lk-jwt-service doesn't receive any room events (`url: null` in the
 registration) and doesn't create users.
