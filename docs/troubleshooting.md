@@ -65,15 +65,16 @@ Only Synapse and the SFU need to be public, plus lk-jwt-service's
 
 ## Participants stay in the call after they've left
 
-Delegated leave events aren't working.
+This means delegated leave events aren't working. Likely causes include:
 
-- **Webhook.** In the SFU's configuration (`livekit.yaml`), `webhook.urls`
-  must reach `/sfu_webhook` on the service, and `webhook.api_key` must be
-  `LIVEKIT_KEY`. Look for `SFU webhook error` in the service's log.
-- **Delayed events.** Synapse needs `max_event_delay_duration`.
-- **Several services, one SFU.** List every service in `webhook.urls`. All of
-  them must use the SFU's webhook API key.
-- **Restarts.** Without `LIVEKIT_REDIS_URL`, delegated leave state is lost
+- **Broken or missing webhook configuration.** In the SFU's configuration
+  (`livekit.yaml`), `webhook.urls` must reach `/sfu_webhook` on the service,
+  and `webhook.api_key` must be `LIVEKIT_KEY`. Look for `SFU webhook error`
+  in the service's log.  If you're sharing the same SFU among multiple
+  lk-jwt-service instances, make sure to list every service in `webhook.urls`.
+  All services must use the SFU's single webhook API key.
+- **Delayed events not enabled in Synapse.** Synapse needs `max_event_delay_duration`
+  in its configuration to enable support for delayed events.
 - **Restarts.** Without `LIVEKIT_REDIS_URL`, previously delegated delayed
   leave events are lost when the service restarts.
 
