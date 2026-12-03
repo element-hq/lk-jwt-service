@@ -56,8 +56,6 @@ Only Synapse and the SFU need to be public, plus lk-jwt-service's
 | `Unable to create room on SFU` | The service can't reach the SFU's API at `LIVEKIT_URL` (as `https://…`), or the API key and secret don't match the SFU's. |
 
 ## Users of other homeservers can't join
-
-
 | Symptom | Likely cause |
 |---|---|
 | `403` right after they joined the room | The service checks membership against your homeserver's view of the room, and their join may not have reached your homeserver over federation yet. This resolves itself once federation catches up. |
