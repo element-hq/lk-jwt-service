@@ -52,7 +52,7 @@ Only Synapse and the SFU need to be public, plus lk-jwt-service's
 | `401 M_UNKNOWN_TOKEN` / `Unrecognised homeserver access token` | `hs_token` in Synapse's copy of the app service registration file differs from the service's. |
 | `Unable to verify room membership` | The service couldn't verify room membership with Synapse. Check that `msc4502_enabled` is set in Synapse's configuration, that the app service registration file includes the `io.element.msc4502.scopes` entry, and that the service can actually reach Synapse's Client-Server API (either by resolving its URL from `.well-known` on `LIVEKIT_HS_SERVER_NAME`, or through an explicit override set in `LIVEKIT_CS_API_URL_OVERRIDES`). |
 | `Unable to resolve client-server API` | `.well-known` discovery of `LIVEKIT_HS_SERVER_NAME` failed. Set `LIVEKIT_CS_API_URL_OVERRIDES`. |
-| `The request could not be authorised.` (403) | Working as intended if the user isn't in the room. Otherwise check membership as above. |
+| `The request could not be authorised.` (403) | Working as intended if the user isn't in the room. Otherwise check the row about room membership verification above. |
 | `Unable to create room on SFU` | The service can't reach the SFU's API at `LIVEKIT_URL` (as `https://…`), or the API key and secret don't match the SFU's. |
 
 ## Users of other homeservers can't join
