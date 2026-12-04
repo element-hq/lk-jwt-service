@@ -165,7 +165,15 @@ pub fn read_app_service_config() -> Result<AppServiceConfig, String> {
     let config = if !path.is_empty() {
         let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
         let yaml = Yaml::new();
-        let parsed = yaml.load_str(&content).map_err(|e| e.to_string())?;
+        // Only report the location of the problem. The parser's own error message quotes
+        // the offending and surrounding lines of the file, which may contain secrets.
+        let parsed = yaml.load_str(&content).map_err(|e| match e.position() {
+            Some(position) => format!(
+                "Could not parse app service registration file: invalid YAML at line {}, column {}",
+                position.line, position.column
+            ),
+            None => "Could not parse app service registration file: invalid YAML".to_owned(),
+        })?;
         if parsed.as_mapping().is_none() {
             return Err(
                 "Could not parse app service registration file: invalid root element".into(),
@@ -1255,6 +1263,37 @@ mod tests {
         let debug = format!("{config:?}");
         assert!(!debug.contains("supersecret"), "password leaked: {debug}");
         assert!(debug.contains("REDACTED"), "unexpected Debug: {debug}");
+    }
+
+    /// Verify that a YAML syntax error in the registration file does not
+    /// echo lines of the file, which may hold the tokens.
+    #[test]
+    fn test_registration_file_parse_error_does_not_leak_content() {
+        let path = std::env::temp_dir().join(format!(
+            "lk_jwt_service_test_as_registration_leak_{}.yaml",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            "as_token: the-as-token\nhs_token: the-hs-token\nnamespaces: [unterminated\n",
+        )
+        .expect("failed to write temp registration file");
+        let result = temp_env::with_vars(
+            [
+                ("LIVEKIT_AS_REGISTRATION_FILE", Some(path.to_str().unwrap())),
+                ("LIVEKIT_HS_SERVER_NAME", Some("example.com")),
+            ],
+            read_app_service_config,
+        );
+        let _ = std::fs::remove_file(path);
+        let err = result.expect_err("expected a parse error");
+        assert!(
+            err.starts_with("Could not parse app service registration file"),
+            "unexpected error: {err}"
+        );
+        for leaked in ["the-as-token", "the-hs-token"] {
+            assert!(!err.contains(leaked), "{leaked} leaked: {err}");
+        }
     }
 
     #[test]
