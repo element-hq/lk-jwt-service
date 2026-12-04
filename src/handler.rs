@@ -20,6 +20,7 @@ use chrono::Utc;
 use http::{HeaderValue, Method, StatusCode, header};
 use livekit_api::access_token::{AccessToken, TokenVerifier, VideoGrants};
 use livekit_api::webhooks::WebhookReceiver;
+use secrecy::{ExposeSecret, SecretString};
 use subtle::ConstantTimeEq;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
@@ -52,7 +53,7 @@ use crate::store::{Store, StoredJob};
 /// Mints the LiveKit join JWT for a (room, identity) pair.
 pub fn get_join_token(
     api_key: &str,
-    api_secret: &str,
+    api_secret: &SecretString,
     room: &LiveKitRoomAlias,
     identity: &LiveKitIdentity,
     can_publish: bool,
@@ -71,7 +72,7 @@ pub fn get_join_token(
         ..Default::default()
     };
 
-    AccessToken::with_api_key(api_key, api_secret)
+    AccessToken::with_api_key(api_key, api_secret.expose_secret())
         .with_grants(grants)
         .with_identity(identity.as_str())
         .with_ttl(Duration::from_secs(60 * 60))
@@ -1678,7 +1679,7 @@ async fn handle_appservice_ping_trigger(
 
 /// Verifies the `Authorization: Bearer <hs_token>` header the homeserver
 /// attaches to requests it makes to this service.
-fn verify_hs_token(req: &Request, hs_token: &str) -> Option<Response> {
+fn verify_hs_token(req: &Request, hs_token: &SecretString) -> Option<Response> {
     let token = req
         .headers()
         .get(header::AUTHORIZATION)
@@ -1693,7 +1694,7 @@ fn verify_hs_token(req: &Request, hs_token: &str) -> Option<Response> {
             "Missing homeserver access token",
         ));
     }
-    if !bool::from(token.as_bytes().ct_eq(hs_token.as_bytes())) {
+    if !bool::from(token.as_bytes().ct_eq(hs_token.expose_secret().as_bytes())) {
         return Some(matrix_error_response(
             401,
             "M_UNKNOWN_TOKEN",
@@ -1911,7 +1912,7 @@ async fn handle_sfu_webhook(State(handler): State<Arc<Handler>>, req: Request) -
 
     let receiver = WebhookReceiver::new(TokenVerifier::with_api_key(
         &handler.livekit_auth.key,
-        &handler.livekit_auth.secret,
+        handler.livekit_auth.secret.expose_secret(),
     ));
     let event = match receiver.receive(&body, &auth_token) {
         Ok(event) => event,

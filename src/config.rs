@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use rust_yaml::{Value, Yaml};
+use secrecy::{ExposeSecret, SecretString};
 use tracing::{info, warn};
 
 use crate::helper::CsApiUrl;
@@ -54,10 +55,10 @@ impl std::fmt::Debug for RedisUrl {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Config {
     pub key: String,
-    pub secret: String,
+    pub secret: SecretString,
     pub lk_url: String,
     pub skip_verify_tls: bool,
     pub lk_jwt_bind: String,
@@ -79,17 +80,65 @@ pub struct Config {
 }
 
 /// Configuration options used for running as an application service.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct AppServiceConfig {
     /// A secret token that will be used to authenticate requests to the homeserver.
-    pub as_token: String,
+    pub as_token: SecretString,
     /// A secret token that the homeserver will use to authenticate requests to this service.
-    pub hs_token: String,
+    pub hs_token: SecretString,
     /// The associated homeserver's server_name.
     pub hs_server_name: String,
     /// The homeservers whose users may publish on the SFU when their token
     /// request is relayed over federation.
     pub remote_can_publish_homeservers: Vec<String>,
+}
+
+#[cfg(test)]
+impl PartialEq for Config {
+    fn eq(&self, other: &Self) -> bool {
+        // The exhaustive destructuring lets us notice when adding
+        // a field requires an update of this implementation.
+        let Self {
+            key,
+            secret,
+            lk_url,
+            skip_verify_tls,
+            lk_jwt_bind,
+            sanity_check_interval,
+            cs_api_url_overrides,
+            redis_url,
+            app_service_config,
+            can_update_own_metadata,
+        } = self;
+        *key == other.key
+            && secret.expose_secret() == other.secret.expose_secret()
+            && *lk_url == other.lk_url
+            && *skip_verify_tls == other.skip_verify_tls
+            && *lk_jwt_bind == other.lk_jwt_bind
+            && *sanity_check_interval == other.sanity_check_interval
+            && *cs_api_url_overrides == other.cs_api_url_overrides
+            && *redis_url == other.redis_url
+            && *app_service_config == other.app_service_config
+            && *can_update_own_metadata == other.can_update_own_metadata
+    }
+}
+
+#[cfg(test)]
+impl PartialEq for AppServiceConfig {
+    fn eq(&self, other: &Self) -> bool {
+        // The exhaustive destructuring lets us notice when adding
+        // a field requires an update of this implementation.
+        let Self {
+            as_token,
+            hs_token,
+            hs_server_name,
+            remote_can_publish_homeservers,
+        } = self;
+        as_token.expose_secret() == other.as_token.expose_secret()
+            && hs_token.expose_secret() == other.hs_token.expose_secret()
+            && *hs_server_name == other.hs_server_name
+            && *remote_can_publish_homeservers == other.remote_can_publish_homeservers
+    }
 }
 
 fn env_var(name: &str) -> String {
@@ -104,7 +153,7 @@ fn parse_server_list(raw: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn read_key_secret() -> Result<(String, String), String> {
+pub fn read_key_secret() -> Result<(String, SecretString), String> {
     let mut key = env_var("LIVEKIT_KEY");
     let mut secret = env_var("LIVEKIT_SECRET");
     let key_path = env_var("LIVEKIT_KEY_FROM_FILE");
@@ -144,7 +193,7 @@ pub fn read_key_secret() -> Result<(String, String), String> {
     let trim_chars: &[char] = &[' ', '\r', '\n'];
     Ok((
         key.trim_matches(trim_chars).to_owned(),
-        secret.trim_matches(trim_chars).to_owned(),
+        secret.trim_matches(trim_chars).to_owned().into(),
     ))
 }
 
@@ -179,8 +228,8 @@ pub fn read_app_service_config() -> Result<AppServiceConfig, String> {
                 "Could not parse app service registration file: invalid root element".into(),
             );
         }
-        let as_token = read_app_service_registration_field(&parsed, "as_token")?;
-        let hs_token = read_app_service_registration_field(&parsed, "hs_token")?;
+        let as_token = read_app_service_registration_secret(&parsed, "as_token")?;
+        let hs_token = read_app_service_registration_secret(&parsed, "hs_token")?;
         info!(
             path,
             "Using application service configuration from LIVEKIT_AS_REGISTRATION_FILE"
@@ -192,8 +241,8 @@ pub fn read_app_service_config() -> Result<AppServiceConfig, String> {
             remote_can_publish_homeservers,
         }
     } else {
-        let as_token = env_var("LIVEKIT_AS_TOKEN").trim().to_owned();
-        let hs_token = env_var("LIVEKIT_HS_TOKEN").trim().to_owned();
+        let as_token = env_var("LIVEKIT_AS_TOKEN").trim().to_owned().into();
+        let hs_token = env_var("LIVEKIT_HS_TOKEN").trim().to_owned().into();
         info!("Using application service configuration from LIVEKIT_AS_TOKEN and LIVEKIT_HS_TOKEN");
         AppServiceConfig {
             as_token,
@@ -203,7 +252,9 @@ pub fn read_app_service_config() -> Result<AppServiceConfig, String> {
         }
     };
 
-    if config.as_token.is_empty() || config.hs_token.is_empty() || config.hs_server_name.is_empty()
+    if config.as_token.expose_secret().is_empty()
+        || config.hs_token.expose_secret().is_empty()
+        || config.hs_server_name.is_empty()
     {
         return Err(APP_SERVICE_CONFIG_MISSING_MSG.into());
     }
@@ -212,8 +263,11 @@ pub fn read_app_service_config() -> Result<AppServiceConfig, String> {
 }
 
 /// Reads a required, trimmed string field from a parsed app service
-/// registration file.
-fn read_app_service_registration_field(parsed: &Value, field: &str) -> Result<String, String> {
+/// registration file and wraps it in a `SecretString`.
+fn read_app_service_registration_secret(
+    parsed: &Value,
+    field: &str,
+) -> Result<SecretString, String> {
     Ok(parsed
         .get_str(field)
         .ok_or_else(|| {
@@ -226,7 +280,8 @@ fn read_app_service_registration_field(parsed: &Value, field: &str) -> Result<St
             )
         })?
         .trim()
-        .to_owned())
+        .to_owned()
+        .into())
 }
 
 pub fn read_cs_api_url_overrides(raw: &str) -> Result<HashMap<String, CsApiUrl>, String> {
@@ -279,7 +334,7 @@ pub fn parse_config() -> Result<Config, String> {
     let (key, secret) = read_key_secret()?;
     let lk_url = env_var("LIVEKIT_URL");
 
-    if key.is_empty() || secret.is_empty() || lk_url.is_empty() {
+    if key.is_empty() || secret.expose_secret().is_empty() || lk_url.is_empty() {
         return Err("LIVEKIT_KEY* / LIVEKIT_SECRET* and LIVEKIT_URL must be set".into());
     }
 
@@ -443,14 +498,14 @@ mod tests {
             temp_env::with_vars(vars, || {
                 let (key, secret) = read_key_secret().expect("read_key_secret failed");
                 assert_eq!(
-                    (key.as_str(), secret.as_str()),
+                    (key.as_str(), secret.expose_secret()),
                     (tc.expected_key, tc.expected_secret),
                     "{}: expected key/secret to be {:?}/{:?} but got {:?}/{:?}",
                     tc.name,
                     tc.expected_key,
                     tc.expected_secret,
                     key,
-                    secret,
+                    secret.expose_secret(),
                 );
             });
         }
@@ -860,8 +915,8 @@ mod tests {
     /// The app service config that the `test_parse_config` cases set up.
     fn test_app_service_config() -> AppServiceConfig {
         AppServiceConfig {
-            as_token: "as_token_env_pheethiewixohp9eecheeGh".to_owned(),
-            hs_token: "hs_token_env_ahb8eiwae0viey7gee4ieNg".to_owned(),
+            as_token: "as_token_env_pheethiewixohp9eecheeGh".into(),
+            hs_token: "hs_token_env_ahb8eiwae0viey7gee4ieNg".into(),
             hs_server_name: "example.com".to_owned(),
             ..Default::default()
         }
@@ -1250,7 +1305,7 @@ mod tests {
         let url: RedisUrl = "redis://:supersecret@localhost:6379".parse().unwrap();
         let config = Config {
             key: String::new(),
-            secret: String::new(),
+            secret: SecretString::default(),
             lk_url: String::new(),
             skip_verify_tls: false,
             lk_jwt_bind: String::new(),
@@ -1263,6 +1318,41 @@ mod tests {
         let debug = format!("{config:?}");
         assert!(!debug.contains("supersecret"), "password leaked: {debug}");
         assert!(debug.contains("REDACTED"), "unexpected Debug: {debug}");
+    }
+
+    /// Verify that the LiveKit secret and the app service tokens don't
+    /// appear in the Debug output of the config.
+    #[test]
+    fn test_config_debug_redacts_secrets() {
+        let config = Config {
+            key: "the-key".into(),
+            secret: "the-livekit-secret".into(),
+            lk_url: String::new(),
+            skip_verify_tls: false,
+            lk_jwt_bind: String::new(),
+            sanity_check_interval: Duration::ZERO,
+            cs_api_url_overrides: HashMap::new(),
+            redis_url: None,
+            app_service_config: AppServiceConfig {
+                as_token: "the-as-token".into(),
+                hs_token: "the-hs-token".into(),
+                hs_server_name: "example.com".into(),
+                remote_can_publish_homeservers: vec![],
+            },
+            can_update_own_metadata: false,
+        };
+        for debug in [
+            format!("{config:?}"),
+            format!("{config:#?}"),
+            format!("{:?}", config.app_service_config),
+        ] {
+            for leaked in ["the-livekit-secret", "the-as-token", "the-hs-token"] {
+                assert!(!debug.contains(leaked), "{leaked} leaked: {debug}");
+            }
+            assert!(debug.contains("REDACTED"), "unexpected Debug: {debug}");
+            // Non-secret fields stay visible.
+            assert!(debug.contains("example.com"), "unexpected Debug: {debug}");
+        }
     }
 
     /// Verify that a YAML syntax error in the registration file does not
