@@ -15,46 +15,6 @@ use tracing::{info, warn};
 
 use crate::helper::CsApiUrl;
 
-/// A Redis connection URL.
-#[derive(Clone, PartialEq)]
-pub struct RedisUrl(url::Url);
-
-impl RedisUrl {
-    /// Produces the full URL, including the password if there is one.
-    pub fn expose(&self) -> &str {
-        self.0.as_str()
-    }
-}
-
-impl std::str::FromStr for RedisUrl {
-    type Err = url::ParseError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        url::Url::parse(s).map(Self)
-    }
-}
-
-impl std::fmt::Display for RedisUrl {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut redacted = self.0.clone();
-        // Strip the password from the URL if needed.
-        if redacted.password().is_some() {
-            // Only fails for URLs that cannot carry credentials, which
-            // therefore cannot have had a password to begin with.
-            let _ = redacted.set_password(Some("REDACTED"));
-        }
-        write!(f, "{redacted}")
-    }
-}
-
-impl std::fmt::Debug for RedisUrl {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Reuse the `Display` implementation to strip the password from
-        // the URL if needed.
-        write!(f, "{:?}", self.to_string())
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct Config {
     pub key: String,
@@ -70,8 +30,8 @@ pub struct Config {
     /// Map of URLs for the Client-Server API keyed by server name. These will
     /// be preferred over .well-known resolution for the contained server names.
     pub cs_api_url_overrides: HashMap<String, CsApiUrl>,
-    /// Connection URL for the Redis store.
-    pub redis_url: Option<RedisUrl>,
+    /// Connection URL for the Redis store (may carry a password).
+    pub redis_url: Option<SecretString>,
     /// Tokens used for authenticating requests to and from the homeserver.
     pub app_service_config: AppServiceConfig,
     /// Whether issued tokens grant participants the right to update their own
@@ -117,7 +77,8 @@ impl PartialEq for Config {
             && *lk_jwt_bind == other.lk_jwt_bind
             && *sanity_check_interval == other.sanity_check_interval
             && *cs_api_url_overrides == other.cs_api_url_overrides
-            && *redis_url == other.redis_url
+            && redis_url.as_ref().map(ExposeSecret::expose_secret)
+                == other.redis_url.as_ref().map(ExposeSecret::expose_secret)
             && *app_service_config == other.app_service_config
             && *can_update_own_metadata == other.can_update_own_metadata
     }
@@ -386,7 +347,7 @@ pub fn parse_config() -> Result<Config, String> {
                     .into(),
             );
         }
-        Some(RedisUrl(parsed_url))
+        Some(SecretString::from(parsed_url.as_str()))
     };
 
     Ok(Config {
@@ -993,9 +954,7 @@ mod tests {
                         CsApiUrl("https://matrix-client.matrix.com".into()),
                     )]),
                     redis_url: Some(
-                        "redis://:redis_cred_ua5ahg7ahruek4sho6ateeFe@localhost:6379"
-                            .parse()
-                            .unwrap(),
+                        "redis://:redis_cred_ua5ahg7ahruek4sho6ateeFe@localhost:6379".into(),
                     ),
                     app_service_config: test_app_service_config(),
                     can_update_own_metadata: true,
@@ -1192,7 +1151,7 @@ mod tests {
                     lk_jwt_bind: ":8080".into(),
                     sanity_check_interval: Duration::ZERO,
                     cs_api_url_overrides: HashMap::new(),
-                    redis_url: Some("redis://localhost:6379".parse().unwrap()),
+                    redis_url: Some("redis://localhost:6379".into()),
                     app_service_config: test_app_service_config(),
                     can_update_own_metadata: false,
                 }),
@@ -1221,9 +1180,7 @@ mod tests {
                     sanity_check_interval: Duration::ZERO,
                     cs_api_url_overrides: HashMap::new(),
                     redis_url: Some(
-                        "redis://:redis_cred_ua5ahg7ahruek4sho6ateeFe@localhost:6379"
-                            .parse()
-                            .unwrap(),
+                        "redis://:redis_cred_ua5ahg7ahruek4sho6ateeFe@localhost:6379".into(),
                     ),
                     app_service_config: test_app_service_config(),
                     can_update_own_metadata: false,
@@ -1277,51 +1234,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_redis_url_redacts_password() {
-        for (input, want) in [
-            ("redis://localhost:6379", "redis://localhost:6379"),
-            (
-                "redis://:secret@localhost:6379",
-                "redis://:REDACTED@localhost:6379",
-            ),
-            (
-                "rediss://user:secret@localhost:6379/0",
-                "rediss://user:REDACTED@localhost:6379/0",
-            ),
-            ("redis://user@localhost:6379", "redis://user@localhost:6379"),
-        ] {
-            let url: RedisUrl = input.parse().unwrap();
-            assert_eq!(url.to_string(), want, "Display of {input:?}");
-            assert_eq!(
-                format!("{url:?}"),
-                format!("{want:?}"),
-                "Debug of {input:?}"
-            );
-            assert_eq!(url.expose(), input, "expose of {input:?}");
-        }
-
-        // The whole config must be safe to print as well.
-        let url: RedisUrl = "redis://:supersecret@localhost:6379".parse().unwrap();
-        let config = Config {
-            key: String::new(),
-            secret: SecretString::default(),
-            lk_url: String::new(),
-            skip_verify_tls: false,
-            lk_jwt_bind: String::new(),
-            sanity_check_interval: Duration::ZERO,
-            cs_api_url_overrides: HashMap::new(),
-            redis_url: Some(url),
-            app_service_config: Default::default(),
-            can_update_own_metadata: false,
-        };
-        let debug = format!("{config:?}");
-        assert!(!debug.contains("supersecret"), "password leaked: {debug}");
-        assert!(debug.contains("REDACTED"), "unexpected Debug: {debug}");
-    }
-
-    /// Verify that the LiveKit secret and the app service tokens don't
-    /// appear in the Debug output of the config.
+    /// Verify that the LiveKit secret, the app service tokens and the Redis
+    /// URL don't appear in the Debug output of the config.
     #[test]
     fn test_config_debug_redacts_secrets() {
         let config = Config {
@@ -1332,7 +1246,7 @@ mod tests {
             lk_jwt_bind: String::new(),
             sanity_check_interval: Duration::ZERO,
             cs_api_url_overrides: HashMap::new(),
-            redis_url: None,
+            redis_url: Some("redis://:the-redis-password@redis-host:6379".into()),
             app_service_config: AppServiceConfig {
                 as_token: "the-as-token".into(),
                 hs_token: "the-hs-token".into(),
@@ -1346,7 +1260,13 @@ mod tests {
             format!("{config:#?}"),
             format!("{:?}", config.app_service_config),
         ] {
-            for leaked in ["the-livekit-secret", "the-as-token", "the-hs-token"] {
+            for leaked in [
+                "the-livekit-secret",
+                "the-as-token",
+                "the-hs-token",
+                "the-redis-password",
+                "redis-host",
+            ] {
                 assert!(!debug.contains(leaked), "{leaked} leaked: {debug}");
             }
             assert!(debug.contains("REDACTED"), "unexpected Debug: {debug}");
