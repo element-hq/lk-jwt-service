@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use futures::future::BoxFuture;
+use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::time::Instant;
@@ -344,7 +345,7 @@ mod duration_ns {
 /// An application-service identity assertion for an outbound C-S request.
 #[derive(Debug, Clone, Copy)]
 pub struct AppServiceIdentity<'a> {
-    pub as_token: &'a str,
+    pub as_token: &'a SecretString,
     pub user_id: &'a str,
 }
 
@@ -402,7 +403,7 @@ pub struct DelayedEventJob {
 
     /// The application service token used to authenticate requests against
     /// the homeserver.
-    as_token: String,
+    as_token: SecretString,
 
     /// The only way to send input to the job from the outside. Buffered so
     /// that senders are unlikely to block.
@@ -485,7 +486,7 @@ impl DelayedEventJob {
         lookup_cs_api_url: LookupCsApiUrlFn,
         done_tx: mpsc::Sender<Arc<DelayedEventJob>>,
         restarted_tx: mpsc::Sender<JobRestartedRequest>,
-        as_token: String,
+        as_token: SecretString,
     ) -> Result<Arc<Self>, String> {
         if params.delay_timeout.is_zero() {
             return Err(format!(
@@ -1313,6 +1314,7 @@ pub(crate) mod test_support {
 
 #[cfg(test)]
 mod tests {
+    use secrecy::ExposeSecret;
     use std::sync::atomic::AtomicI32;
 
     use super::test_support::*;
@@ -1350,7 +1352,7 @@ mod tests {
             ),
             done_tx,
             restarted_tx,
-            String::new(),
+            SecretString::default(),
         )
         .expect("DelayedEventJob::new")
     }
@@ -1408,7 +1410,7 @@ mod tests {
             lookup,
             done_tx,
             restarted_tx,
-            String::new(),
+            SecretString::default(),
         )
         .expect("DelayedEventJob::new");
         (job, done_rx)
@@ -1450,7 +1452,7 @@ mod tests {
             lookup_cs_api_url_from_override_only("x", "y"),
             done_tx,
             restarted_tx,
-            String::new(),
+            SecretString::default(),
         );
         assert!(result.is_err(), "expected error for zero timeout, got Ok");
     }
@@ -2038,7 +2040,7 @@ mod tests {
         ) -> Result<u16, ActionError> {
             self.calls.lock().unwrap().push((
                 action,
-                identity.as_token.to_owned(),
+                identity.as_token.expose_secret().to_owned(),
                 identity.user_id.to_owned(),
             ));
             Ok(200)
@@ -2353,7 +2355,7 @@ mod tests {
             ),
             done_tx,
             restarted_tx,
-            String::new(),
+            SecretString::default(),
         )
         .unwrap();
         job.spawn_loop();
@@ -2419,7 +2421,7 @@ mod tests {
             ),
             done_tx,
             restarted_tx,
-            String::new(),
+            SecretString::default(),
         )
         .unwrap();
         job.spawn_loop();
@@ -2485,7 +2487,7 @@ mod tests {
             ),
             done_tx,
             restarted_tx,
-            String::new(),
+            SecretString::default(),
         )
         .unwrap();
         job.spawn_loop();

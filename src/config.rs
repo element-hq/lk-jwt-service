@@ -10,54 +10,15 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use rust_yaml::{Value, Yaml};
+use secrecy::{ExposeSecret, SecretString};
 use tracing::{info, warn};
 
 use crate::helper::CsApiUrl;
 
-/// A Redis connection URL.
-#[derive(Clone, PartialEq)]
-pub struct RedisUrl(url::Url);
-
-impl RedisUrl {
-    /// Produces the full URL, including the password if there is one.
-    pub fn expose(&self) -> &str {
-        self.0.as_str()
-    }
-}
-
-impl std::str::FromStr for RedisUrl {
-    type Err = url::ParseError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        url::Url::parse(s).map(Self)
-    }
-}
-
-impl std::fmt::Display for RedisUrl {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut redacted = self.0.clone();
-        // Strip the password from the URL if needed.
-        if redacted.password().is_some() {
-            // Only fails for URLs that cannot carry credentials, which
-            // therefore cannot have had a password to begin with.
-            let _ = redacted.set_password(Some("REDACTED"));
-        }
-        write!(f, "{redacted}")
-    }
-}
-
-impl std::fmt::Debug for RedisUrl {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Reuse the `Display` implementation to strip the password from
-        // the URL if needed.
-        write!(f, "{:?}", self.to_string())
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Config {
     pub key: String,
-    pub secret: String,
+    pub secret: SecretString,
     pub lk_url: String,
     pub skip_verify_tls: bool,
     pub lk_jwt_bind: String,
@@ -69,8 +30,8 @@ pub struct Config {
     /// Map of URLs for the Client-Server API keyed by server name. These will
     /// be preferred over .well-known resolution for the contained server names.
     pub cs_api_url_overrides: HashMap<String, CsApiUrl>,
-    /// Connection URL for the Redis store.
-    pub redis_url: Option<RedisUrl>,
+    /// Connection URL for the Redis store (may carry a password).
+    pub redis_url: Option<SecretString>,
     /// Tokens used for authenticating requests to and from the homeserver.
     pub app_service_config: AppServiceConfig,
     /// Whether issued tokens grant participants the right to update their own
@@ -79,17 +40,66 @@ pub struct Config {
 }
 
 /// Configuration options used for running as an application service.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct AppServiceConfig {
     /// A secret token that will be used to authenticate requests to the homeserver.
-    pub as_token: String,
+    pub as_token: SecretString,
     /// A secret token that the homeserver will use to authenticate requests to this service.
-    pub hs_token: String,
+    pub hs_token: SecretString,
     /// The associated homeserver's server_name.
     pub hs_server_name: String,
     /// The homeservers whose users may publish on the SFU when their token
     /// request is relayed over federation.
     pub remote_can_publish_homeservers: Vec<String>,
+}
+
+#[cfg(test)]
+impl PartialEq for Config {
+    fn eq(&self, other: &Self) -> bool {
+        // The exhaustive destructuring lets us notice when adding
+        // a field requires an update of this implementation.
+        let Self {
+            key,
+            secret,
+            lk_url,
+            skip_verify_tls,
+            lk_jwt_bind,
+            sanity_check_interval,
+            cs_api_url_overrides,
+            redis_url,
+            app_service_config,
+            can_update_own_metadata,
+        } = self;
+        *key == other.key
+            && secret.expose_secret() == other.secret.expose_secret()
+            && *lk_url == other.lk_url
+            && *skip_verify_tls == other.skip_verify_tls
+            && *lk_jwt_bind == other.lk_jwt_bind
+            && *sanity_check_interval == other.sanity_check_interval
+            && *cs_api_url_overrides == other.cs_api_url_overrides
+            && redis_url.as_ref().map(ExposeSecret::expose_secret)
+                == other.redis_url.as_ref().map(ExposeSecret::expose_secret)
+            && *app_service_config == other.app_service_config
+            && *can_update_own_metadata == other.can_update_own_metadata
+    }
+}
+
+#[cfg(test)]
+impl PartialEq for AppServiceConfig {
+    fn eq(&self, other: &Self) -> bool {
+        // The exhaustive destructuring lets us notice when adding
+        // a field requires an update of this implementation.
+        let Self {
+            as_token,
+            hs_token,
+            hs_server_name,
+            remote_can_publish_homeservers,
+        } = self;
+        as_token.expose_secret() == other.as_token.expose_secret()
+            && hs_token.expose_secret() == other.hs_token.expose_secret()
+            && *hs_server_name == other.hs_server_name
+            && *remote_can_publish_homeservers == other.remote_can_publish_homeservers
+    }
 }
 
 fn env_var(name: &str) -> String {
@@ -104,7 +114,7 @@ fn parse_server_list(raw: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn read_key_secret() -> Result<(String, String), String> {
+pub fn read_key_secret() -> Result<(String, SecretString), String> {
     let mut key = env_var("LIVEKIT_KEY");
     let mut secret = env_var("LIVEKIT_SECRET");
     let key_path = env_var("LIVEKIT_KEY_FROM_FILE");
@@ -144,7 +154,7 @@ pub fn read_key_secret() -> Result<(String, String), String> {
     let trim_chars: &[char] = &[' ', '\r', '\n'];
     Ok((
         key.trim_matches(trim_chars).to_owned(),
-        secret.trim_matches(trim_chars).to_owned(),
+        secret.trim_matches(trim_chars).to_owned().into(),
     ))
 }
 
@@ -165,14 +175,22 @@ pub fn read_app_service_config() -> Result<AppServiceConfig, String> {
     let config = if !path.is_empty() {
         let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
         let yaml = Yaml::new();
-        let parsed = yaml.load_str(&content).map_err(|e| e.to_string())?;
+        // Only report the location of the problem. The parser's own error message quotes
+        // the offending and surrounding lines of the file, which may contain secrets.
+        let parsed = yaml.load_str(&content).map_err(|e| match e.position() {
+            Some(position) => format!(
+                "Could not parse app service registration file: invalid YAML at line {}, column {}",
+                position.line, position.column
+            ),
+            None => "Could not parse app service registration file: invalid YAML".to_owned(),
+        })?;
         if parsed.as_mapping().is_none() {
             return Err(
                 "Could not parse app service registration file: invalid root element".into(),
             );
         }
-        let as_token = read_app_service_registration_field(&parsed, "as_token")?;
-        let hs_token = read_app_service_registration_field(&parsed, "hs_token")?;
+        let as_token = read_app_service_registration_secret(&parsed, "as_token")?;
+        let hs_token = read_app_service_registration_secret(&parsed, "hs_token")?;
         info!(
             path,
             "Using application service configuration from LIVEKIT_AS_REGISTRATION_FILE"
@@ -184,8 +202,8 @@ pub fn read_app_service_config() -> Result<AppServiceConfig, String> {
             remote_can_publish_homeservers,
         }
     } else {
-        let as_token = env_var("LIVEKIT_AS_TOKEN").trim().to_owned();
-        let hs_token = env_var("LIVEKIT_HS_TOKEN").trim().to_owned();
+        let as_token = env_var("LIVEKIT_AS_TOKEN").trim().to_owned().into();
+        let hs_token = env_var("LIVEKIT_HS_TOKEN").trim().to_owned().into();
         info!("Using application service configuration from LIVEKIT_AS_TOKEN and LIVEKIT_HS_TOKEN");
         AppServiceConfig {
             as_token,
@@ -195,7 +213,9 @@ pub fn read_app_service_config() -> Result<AppServiceConfig, String> {
         }
     };
 
-    if config.as_token.is_empty() || config.hs_token.is_empty() || config.hs_server_name.is_empty()
+    if config.as_token.expose_secret().is_empty()
+        || config.hs_token.expose_secret().is_empty()
+        || config.hs_server_name.is_empty()
     {
         return Err(APP_SERVICE_CONFIG_MISSING_MSG.into());
     }
@@ -204,8 +224,11 @@ pub fn read_app_service_config() -> Result<AppServiceConfig, String> {
 }
 
 /// Reads a required, trimmed string field from a parsed app service
-/// registration file.
-fn read_app_service_registration_field(parsed: &Value, field: &str) -> Result<String, String> {
+/// registration file and wraps it in a `SecretString`.
+fn read_app_service_registration_secret(
+    parsed: &Value,
+    field: &str,
+) -> Result<SecretString, String> {
     Ok(parsed
         .get_str(field)
         .ok_or_else(|| {
@@ -218,7 +241,8 @@ fn read_app_service_registration_field(parsed: &Value, field: &str) -> Result<St
             )
         })?
         .trim()
-        .to_owned())
+        .to_owned()
+        .into())
 }
 
 pub fn read_cs_api_url_overrides(raw: &str) -> Result<HashMap<String, CsApiUrl>, String> {
@@ -271,7 +295,7 @@ pub fn parse_config() -> Result<Config, String> {
     let (key, secret) = read_key_secret()?;
     let lk_url = env_var("LIVEKIT_URL");
 
-    if key.is_empty() || secret.is_empty() || lk_url.is_empty() {
+    if key.is_empty() || secret.expose_secret().is_empty() || lk_url.is_empty() {
         return Err("LIVEKIT_KEY* / LIVEKIT_SECRET* and LIVEKIT_URL must be set".into());
     }
 
@@ -323,7 +347,7 @@ pub fn parse_config() -> Result<Config, String> {
                     .into(),
             );
         }
-        Some(RedisUrl(parsed_url))
+        Some(SecretString::from(parsed_url.as_str()))
     };
 
     Ok(Config {
@@ -435,14 +459,14 @@ mod tests {
             temp_env::with_vars(vars, || {
                 let (key, secret) = read_key_secret().expect("read_key_secret failed");
                 assert_eq!(
-                    (key.as_str(), secret.as_str()),
+                    (key.as_str(), secret.expose_secret()),
                     (tc.expected_key, tc.expected_secret),
                     "{}: expected key/secret to be {:?}/{:?} but got {:?}/{:?}",
                     tc.name,
                     tc.expected_key,
                     tc.expected_secret,
                     key,
-                    secret,
+                    secret.expose_secret(),
                 );
             });
         }
@@ -852,8 +876,8 @@ mod tests {
     /// The app service config that the `test_parse_config` cases set up.
     fn test_app_service_config() -> AppServiceConfig {
         AppServiceConfig {
-            as_token: "as_token_env_pheethiewixohp9eecheeGh".to_owned(),
-            hs_token: "hs_token_env_ahb8eiwae0viey7gee4ieNg".to_owned(),
+            as_token: "as_token_env_pheethiewixohp9eecheeGh".into(),
+            hs_token: "hs_token_env_ahb8eiwae0viey7gee4ieNg".into(),
             hs_server_name: "example.com".to_owned(),
             ..Default::default()
         }
@@ -930,9 +954,7 @@ mod tests {
                         CsApiUrl("https://matrix-client.matrix.com".into()),
                     )]),
                     redis_url: Some(
-                        "redis://:redis_cred_ua5ahg7ahruek4sho6ateeFe@localhost:6379"
-                            .parse()
-                            .unwrap(),
+                        "redis://:redis_cred_ua5ahg7ahruek4sho6ateeFe@localhost:6379".into(),
                     ),
                     app_service_config: test_app_service_config(),
                     can_update_own_metadata: true,
@@ -1129,7 +1151,7 @@ mod tests {
                     lk_jwt_bind: ":8080".into(),
                     sanity_check_interval: Duration::ZERO,
                     cs_api_url_overrides: HashMap::new(),
-                    redis_url: Some("redis://localhost:6379".parse().unwrap()),
+                    redis_url: Some("redis://localhost:6379".into()),
                     app_service_config: test_app_service_config(),
                     can_update_own_metadata: false,
                 }),
@@ -1158,9 +1180,7 @@ mod tests {
                     sanity_check_interval: Duration::ZERO,
                     cs_api_url_overrides: HashMap::new(),
                     redis_url: Some(
-                        "redis://:redis_cred_ua5ahg7ahruek4sho6ateeFe@localhost:6379"
-                            .parse()
-                            .unwrap(),
+                        "redis://:redis_cred_ua5ahg7ahruek4sho6ateeFe@localhost:6379".into(),
                     ),
                     app_service_config: test_app_service_config(),
                     can_update_own_metadata: false,
@@ -1214,47 +1234,76 @@ mod tests {
         }
     }
 
+    /// Verify that the LiveKit secret, the app service tokens and the Redis
+    /// URL don't appear in the Debug output of the config.
     #[test]
-    fn test_redis_url_redacts_password() {
-        for (input, want) in [
-            ("redis://localhost:6379", "redis://localhost:6379"),
-            (
-                "redis://:secret@localhost:6379",
-                "redis://:REDACTED@localhost:6379",
-            ),
-            (
-                "rediss://user:secret@localhost:6379/0",
-                "rediss://user:REDACTED@localhost:6379/0",
-            ),
-            ("redis://user@localhost:6379", "redis://user@localhost:6379"),
-        ] {
-            let url: RedisUrl = input.parse().unwrap();
-            assert_eq!(url.to_string(), want, "Display of {input:?}");
-            assert_eq!(
-                format!("{url:?}"),
-                format!("{want:?}"),
-                "Debug of {input:?}"
-            );
-            assert_eq!(url.expose(), input, "expose of {input:?}");
-        }
-
-        // The whole config must be safe to print as well.
-        let url: RedisUrl = "redis://:supersecret@localhost:6379".parse().unwrap();
+    fn test_config_debug_redacts_secrets() {
         let config = Config {
-            key: String::new(),
-            secret: String::new(),
+            key: "the-key".into(),
+            secret: "the-livekit-secret".into(),
             lk_url: String::new(),
             skip_verify_tls: false,
             lk_jwt_bind: String::new(),
             sanity_check_interval: Duration::ZERO,
             cs_api_url_overrides: HashMap::new(),
-            redis_url: Some(url),
-            app_service_config: Default::default(),
+            redis_url: Some("redis://:the-redis-password@redis-host:6379".into()),
+            app_service_config: AppServiceConfig {
+                as_token: "the-as-token".into(),
+                hs_token: "the-hs-token".into(),
+                hs_server_name: "example.com".into(),
+                remote_can_publish_homeservers: vec![],
+            },
             can_update_own_metadata: false,
         };
-        let debug = format!("{config:?}");
-        assert!(!debug.contains("supersecret"), "password leaked: {debug}");
-        assert!(debug.contains("REDACTED"), "unexpected Debug: {debug}");
+        for debug in [
+            format!("{config:?}"),
+            format!("{config:#?}"),
+            format!("{:?}", config.app_service_config),
+        ] {
+            for leaked in [
+                "the-livekit-secret",
+                "the-as-token",
+                "the-hs-token",
+                "the-redis-password",
+                "redis-host",
+            ] {
+                assert!(!debug.contains(leaked), "{leaked} leaked: {debug}");
+            }
+            assert!(debug.contains("REDACTED"), "unexpected Debug: {debug}");
+            // Non-secret fields stay visible.
+            assert!(debug.contains("example.com"), "unexpected Debug: {debug}");
+        }
+    }
+
+    /// Verify that a YAML syntax error in the registration file does not
+    /// echo lines of the file, which may hold the tokens.
+    #[test]
+    fn test_registration_file_parse_error_does_not_leak_content() {
+        let path = std::env::temp_dir().join(format!(
+            "lk_jwt_service_test_as_registration_leak_{}.yaml",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            "as_token: the-as-token\nhs_token: the-hs-token\nnamespaces: [unterminated\n",
+        )
+        .expect("failed to write temp registration file");
+        let result = temp_env::with_vars(
+            [
+                ("LIVEKIT_AS_REGISTRATION_FILE", Some(path.to_str().unwrap())),
+                ("LIVEKIT_HS_SERVER_NAME", Some("example.com")),
+            ],
+            read_app_service_config,
+        );
+        let _ = std::fs::remove_file(path);
+        let err = result.expect_err("expected a parse error");
+        assert!(
+            err.starts_with("Could not parse app service registration file"),
+            "unexpected error: {err}"
+        );
+        for leaked in ["the-as-token", "the-hs-token"] {
+            assert!(!err.contains(leaked), "{leaked} leaked: {err}");
+        }
     }
 
     #[test]

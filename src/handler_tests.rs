@@ -70,7 +70,7 @@ impl Deps for HandlerTestDeps {
         &self,
         _url: &str,
         _key: &str,
-        _secret: &str,
+        _secret: &SecretString,
     ) -> Arc<dyn RoomServiceClient> {
         panic!("new_room_service_client not mocked in HandlerTestDeps");
     }
@@ -135,7 +135,13 @@ impl Deps for HandlerTestDeps {
     ) -> Result<u16, ActionError> {
         let (as_token, user_id) = (identity.as_token, identity.user_id);
         match &self.execute_delayed_event_action_fn {
-            Some(f) => f(cs_api_url, delay_id, action, as_token, user_id),
+            Some(f) => f(
+                cs_api_url,
+                delay_id,
+                action,
+                as_token.expose_secret(),
+                user_id,
+            ),
             None => panic!("execute_delayed_event_action not mocked in HandlerTestDeps"),
         }
     }
@@ -152,7 +158,7 @@ impl Deps for HandlerTestDeps {
                 cs_api_url,
                 delay_id,
                 room_id,
-                identity.as_token,
+                identity.as_token.expose_secret(),
                 identity.user_id,
             ),
             None => panic!("get_delayed_event_delay not mocked in HandlerTestDeps"),
@@ -164,7 +170,7 @@ impl Deps for HandlerTestDeps {
         cs_api_url: &CsApiUrl,
         room_id: &str,
         subject: JoinedSubject<'_>,
-        _as_token: &str,
+        _as_token: &SecretString,
     ) -> Result<bool, String> {
         match &self.is_joined_fn {
             Some(f) => f(cs_api_url, room_id, subject),
@@ -175,7 +181,7 @@ impl Deps for HandlerTestDeps {
     async fn request_get_token_via_federation(
         &self,
         own_cs_api_url: &CsApiUrl,
-        _as_token: &str,
+        _as_token: &SecretString,
         _user_id: &str,
         req: &GetTokenCsRequest,
     ) -> Result<GetTokenSsResponse, FederationTokenError> {
@@ -729,7 +735,7 @@ async fn test_is_local_user() {
 async fn test_get_join_token() {
     let token_string = get_join_token(
         "testKey",
-        "testSecret",
+        &"testSecret".into(),
         &LiveKitRoomAlias("testRoom".into()),
         &LiveKitIdentity("testIdentity@example.com".into()),
         true,
@@ -772,7 +778,7 @@ async fn test_get_join_token_can_publish_data() {
     for can_publish in [true, false] {
         let token_string = get_join_token(
             "testKey",
-            "testSecret",
+            &"testSecret".into(),
             &LiveKitRoomAlias("testRoom".into()),
             &LiveKitIdentity("testIdentity@example.com".into()),
             can_publish,
@@ -793,7 +799,7 @@ async fn test_get_join_token_can_publish_data() {
 async fn test_get_join_token_can_update_own_metadata() {
     let token_string = get_join_token(
         "testKey",
-        "testSecret",
+        &"testSecret".into(),
         &LiveKitRoomAlias("testRoom".into()),
         &LiveKitIdentity("testIdentity@example.com".into()),
         true,
@@ -813,7 +819,7 @@ async fn test_get_join_token_can_update_own_metadata() {
 async fn test_get_join_token_can_publish_false() {
     let token_string = get_join_token(
         "testKey",
-        "testSecret",
+        &"testSecret".into(),
         &LiveKitRoomAlias("testRoom".into()),
         &LiveKitIdentity("testIdentity@example.com".into()),
         false,
@@ -2133,7 +2139,10 @@ async fn test_handle_get_token_success() {
     assert_eq!(sfu_response.url, handler.livekit_auth.lk_url, "resp.url");
     assert!(!sfu_response.jwt.is_empty(), "expected JWT to be non-empty");
 
-    let claims = parse_jwt_claims(&sfu_response.jwt, &handler.livekit_auth.secret);
+    let claims = parse_jwt_claims(
+        &sfu_response.jwt,
+        handler.livekit_auth.secret.expose_secret(),
+    );
 
     // MSC-4195 identity hash of (claimed_user_id, claimed_device_id,
     // member.id).
@@ -2180,7 +2189,10 @@ async fn test_handle_get_token_can_update_own_metadata() {
         let body = body_bytes(resp).await;
         let sfu_response: SfuResponse =
             serde_json::from_slice(&body).expect("failed to decode response body");
-        let claims = parse_jwt_claims(&sfu_response.jwt, &handler.livekit_auth.secret);
+        let claims = parse_jwt_claims(
+            &sfu_response.jwt,
+            handler.livekit_auth.secret.expose_secret(),
+        );
         assert_eq!(
             claims["video"]["canUpdateOwnMetadata"],
             serde_json::Value::Bool(can_update_own_metadata),
@@ -2216,7 +2228,10 @@ async fn test_handle_get_token_can_publish_data() {
         let body = body_bytes(resp).await;
         let sfu_response: SfuResponse =
             serde_json::from_slice(&body).expect("failed to decode response body");
-        let claims = parse_jwt_claims(&sfu_response.jwt, &handler.livekit_auth.secret);
+        let claims = parse_jwt_claims(
+            &sfu_response.jwt,
+            handler.livekit_auth.secret.expose_secret(),
+        );
         assert_eq!(
             claims["video"]["canPublish"],
             serde_json::Value::Bool(want),
@@ -2752,7 +2767,7 @@ async fn test_handle_get_token_cs_success() {
             "{path}: expected JWT to be non-empty"
         );
 
-        let claims = parse_jwt_claims(&response.jwt, &handler.livekit_auth.secret);
+        let claims = parse_jwt_claims(&response.jwt, handler.livekit_auth.secret.expose_secret());
         assert_ne!(
             claims["video"]["hidden"],
             serde_json::Value::Bool(true),
@@ -2794,7 +2809,7 @@ async fn test_handle_get_token_cs_m_call_room_slot_spellings() {
         let body = body_bytes(resp).await;
         let response: GetTokenCsResponse =
             serde_json::from_slice(&body).expect("failed to decode response body");
-        let claims = parse_jwt_claims(&response.jwt, &handler.livekit_auth.secret);
+        let claims = parse_jwt_claims(&response.jwt, handler.livekit_auth.secret.expose_secret());
         assert_eq!(
             claims["video"]["room"],
             serde_json::Value::String(want_room.clone()),
@@ -2826,7 +2841,7 @@ async fn test_handle_get_token_cs_can_update_own_metadata() {
         let body = body_bytes(resp).await;
         let response: GetTokenCsResponse =
             serde_json::from_slice(&body).expect("failed to decode response body");
-        let claims = parse_jwt_claims(&response.jwt, &handler.livekit_auth.secret);
+        let claims = parse_jwt_claims(&response.jwt, handler.livekit_auth.secret.expose_secret());
         assert_eq!(
             claims["video"]["canUpdateOwnMetadata"],
             serde_json::Value::Bool(can_update_own_metadata),
@@ -2857,7 +2872,7 @@ async fn test_handle_get_token_cs_can_publish_data() {
     let body = body_bytes(resp).await;
     let response: GetTokenCsResponse =
         serde_json::from_slice(&body).expect("failed to decode response body");
-    let claims = parse_jwt_claims(&response.jwt, &handler.livekit_auth.secret);
+    let claims = parse_jwt_claims(&response.jwt, handler.livekit_auth.secret.expose_secret());
     assert_eq!(
         claims["video"]["canPublish"],
         serde_json::Value::Bool(true),
@@ -4192,7 +4207,10 @@ async fn test_handle_sfu_get_success() {
     assert_eq!(sfu_response.url, "wss://lk.local:8080/foo", "resp.url");
     assert!(!sfu_response.jwt.is_empty(), "expected JWT to be non-empty");
 
-    let claims = parse_jwt_claims(&sfu_response.jwt, &handler.livekit_auth.secret);
+    let claims = parse_jwt_claims(
+        &sfu_response.jwt,
+        handler.livekit_auth.secret.expose_secret(),
+    );
     let want_sub = format!("{CLAIMED_USER_SUB}:{DEVICE_ID}");
     assert_eq!(claims["sub"], serde_json::Value::String(want_sub), "sub");
     let want_room = livekit_room_alias_for(MATRIX_ROOM, "m.call#room").0;

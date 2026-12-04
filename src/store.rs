@@ -14,10 +14,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
-use crate::config::RedisUrl;
 use crate::delayed_event_manager::{DelayedEventJobParams, JobKey};
 
 /// A stored job.
@@ -55,9 +55,9 @@ pub struct RedisStore {
 
 pub(crate) const REDIS_JOBS_HASH_KEY: &str = "lk-jwt:jobs";
 
-pub async fn new_redis_store(redis_url: &RedisUrl) -> Result<Arc<dyn Store>, String> {
-    let client = redis::Client::open(redis_url.expose())
-        .map_err(|e| format!("store: invalid Redis URL {redis_url:?}: {e}"))?;
+pub async fn new_redis_store(redis_url: &SecretString) -> Result<Arc<dyn Store>, String> {
+    let client = redis::Client::open(redis_url.expose_secret())
+        .map_err(|e| format!("store: invalid Redis URL: {e}"))?;
     let mut conn = client
         .get_connection_manager()
         .await
@@ -67,7 +67,7 @@ pub async fn new_redis_store(redis_url: &RedisUrl) -> Result<Arc<dyn Store>, Str
         .await
         .map_err(|e| format!("store: Redis ping failed: {e}"))?;
 
-    info!(addr = %redis_url, "store: connected to Redis");
+    info!("store: connected to Redis");
     Ok(Arc::new(RedisStore { conn }))
 }
 
@@ -629,13 +629,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_new_redis_store_error_redacts_password() {
-        let url: RedisUrl = "foo://:secret@localhost:6379".parse().unwrap();
+    async fn test_new_redis_store_error_redacts_url() {
+        let url = SecretString::from("foo://:secret@localhost:6379");
         let Err(err) = new_redis_store(&url).await else {
             panic!("unsupported URL scheme should fail");
         };
         assert!(!err.contains("secret"), "password leaked: {err}");
-        assert!(err.contains("REDACTED"), "unexpected error: {err}");
+        assert!(!err.contains("localhost"), "URL leaked: {err}");
     }
 
     #[tokio::test]
