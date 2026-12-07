@@ -16,6 +16,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use rand::Rng;
 use resolvematrix::server::{MatrixResolver, MatrixResolverBuilder};
+use secrecy::{ExposeSecret, SecretString};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -32,7 +33,7 @@ use crate::retry::{Classify, ErrorClass};
 #[derive(Debug, Clone, Default)]
 pub struct LiveKitAuth {
     pub key: String,
-    pub secret: String,
+    pub secret: SecretString,
     pub lk_url: String,
 }
 
@@ -349,18 +350,18 @@ struct LiveKitRoomServiceClient {
     /// The http(s) base URL, possibly carrying a path prefix.
     host: String,
     api_key: String,
-    api_secret: String,
+    api_secret: SecretString,
     /// Whether to skip TLS certificate verification
     /// (LIVEKIT_INSECURE_SKIP_VERIFY_TLS).
     skip_verify_tls: bool,
 }
 
 impl LiveKitRoomServiceClient {
-    fn new(url: &str, api_key: &str, api_secret: &str, skip_verify_tls: bool) -> Self {
+    fn new(url: &str, api_key: &str, api_secret: &SecretString, skip_verify_tls: bool) -> Self {
         Self {
             host: to_http_url(url),
             api_key: api_key.to_owned(),
-            api_secret: api_secret.to_owned(),
+            api_secret: api_secret.clone(),
             skip_verify_tls,
         }
     }
@@ -377,11 +378,13 @@ impl LiveKitRoomServiceClient {
             "{}/twirp/livekit.RoomService/{method}",
             self.host.trim_end_matches('/')
         );
-        let token =
-            livekit_api::access_token::AccessToken::with_api_key(&self.api_key, &self.api_secret)
-                .with_grants(grants)
-                .to_jwt()
-                .map_err(|e| RoomServiceError::Other(e.to_string()))?;
+        let token = livekit_api::access_token::AccessToken::with_api_key(
+            &self.api_key,
+            self.api_secret.expose_secret(),
+        )
+        .with_grants(grants)
+        .to_jwt()
+        .map_err(|e| RoomServiceError::Other(e.to_string()))?;
 
         let resp = http_client(self.skip_verify_tls)
             .post(&url)
@@ -621,7 +624,7 @@ pub trait Deps: Send + Sync {
         &self,
         url: &str,
         key: &str,
-        secret: &str,
+        secret: &SecretString,
     ) -> Arc<dyn RoomServiceClient> {
         Arc::new(LiveKitRoomServiceClient::new(
             url,
@@ -845,7 +848,7 @@ pub trait Deps: Send + Sync {
 
         let resp = http_client(self.skip_verify_tls())
             .get(endpoint.clone())
-            .bearer_auth(identity.as_token)
+            .bearer_auth(identity.as_token.expose_secret())
             .timeout(Duration::from_secs(5))
             .send()
             .await
@@ -964,7 +967,7 @@ pub trait Deps: Send + Sync {
             .header(http::header::CONTENT_TYPE, "application/json")
             .body("{}")
             .timeout(Duration::from_secs(5))
-            .bearer_auth(identity.as_token);
+            .bearer_auth(identity.as_token.expose_secret());
         let resp = req.send().await.map_err(|e| {
             let msg = error_chain(&e);
             debug!(url = %endpoint, err = %msg, "execute_delayed_event_action");
@@ -1020,7 +1023,7 @@ pub trait Deps: Send + Sync {
         cs_api_url: &CsApiUrl,
         room_id: &str,
         subject: JoinedSubject<'_>,
-        as_token: &str,
+        as_token: &SecretString,
     ) -> Result<bool, String> {
         const IS_JOINED_PATH_PREFIX: &str = "_matrix/client/unstable/io.element.msc4502";
 
@@ -1047,7 +1050,7 @@ pub trait Deps: Send + Sync {
 
         let resp = http_client(self.skip_verify_tls())
             .get(endpoint.clone())
-            .bearer_auth(as_token)
+            .bearer_auth(as_token.expose_secret())
             .timeout(Duration::from_secs(10))
             .send()
             .await
@@ -1083,7 +1086,7 @@ pub trait Deps: Send + Sync {
         &self,
         cs_api_url: &CsApiUrl,
         appservice_id: &str,
-        as_token: &str,
+        as_token: &SecretString,
         transaction_id: &str,
     ) -> Result<(u16, Vec<u8>), String> {
         let mut endpoint = url::Url::parse(cs_api_url.as_str())
@@ -1103,7 +1106,7 @@ pub trait Deps: Send + Sync {
 
         let resp = http_client(self.skip_verify_tls())
             .post(endpoint.clone())
-            .bearer_auth(as_token)
+            .bearer_auth(as_token.expose_secret())
             .json(&serde_json::json!({ "transaction_id": transaction_id }))
             .timeout(Duration::from_secs(30))
             .send()
@@ -1126,7 +1129,7 @@ pub trait Deps: Send + Sync {
     async fn request_get_token_via_federation(
         &self,
         own_cs_api_url: &CsApiUrl,
-        as_token: &str,
+        as_token: &SecretString,
         user_id: &str,
         req: &GetTokenCsRequest,
     ) -> Result<GetTokenSsResponse, FederationTokenError> {
@@ -1207,14 +1210,14 @@ pub trait Deps: Send + Sync {
 async fn post_via_fed_proxy<B: Serialize + ?Sized, R: DeserializeOwned>(
     client: &reqwest::Client,
     endpoint: &url::Url,
-    as_token: &str,
+    as_token: &SecretString,
     destination: &str,
     path: &str,
     body: &B,
 ) -> Result<R, FederationTokenError> {
     let resp = client
         .post(endpoint.clone())
-        .bearer_auth(as_token)
+        .bearer_auth(as_token.expose_secret())
         .json(&serde_json::json!({
             "destination": destination,
             "method": "POST",
@@ -1532,6 +1535,37 @@ mod tests {
 
     use super::test_support::*;
     use super::*;
+
+    /// Verify that the LiveKit secret and the `as_token` don't appear in
+    /// the Debug output of the structs that carry them around.
+    #[test]
+    fn test_debug_redacts_secrets() {
+        let auth = LiveKitAuth {
+            key: "the-key".into(),
+            secret: "the-livekit-secret".into(),
+            lk_url: "wss://sfu.example.com".into(),
+        };
+        let debug = format!("{auth:?}");
+        assert!(!debug.contains("the-livekit-secret"), "leaked: {debug}");
+        assert!(debug.contains("REDACTED"), "unexpected Debug: {debug}");
+        assert!(
+            debug.contains("sfu.example.com"),
+            "unexpected Debug: {debug}"
+        );
+
+        let as_token = SecretString::from("the-as-token");
+        let identity = AppServiceIdentity {
+            as_token: &as_token,
+            user_id: "@alice:example.com",
+        };
+        let debug = format!("{identity:?}");
+        assert!(!debug.contains("the-as-token"), "leaked: {debug}");
+        assert!(debug.contains("REDACTED"), "unexpected Debug: {debug}");
+        assert!(
+            debug.contains("@alice:example.com"),
+            "unexpected Debug: {debug}"
+        );
+    }
 
     // ── new_unique_id ─────────────────────────────────────────────────────────
 
@@ -1901,7 +1935,11 @@ mod tests {
         as_token: &str,
         user_id: &str,
     ) -> Result<u16, ActionError> {
-        let identity = AppServiceIdentity { as_token, user_id };
+        let as_token = SecretString::from(as_token);
+        let identity = AppServiceIdentity {
+            as_token: &as_token,
+            user_id,
+        };
         RealDeps::default()
             .execute_delayed_event_action(&CsApiUrl(url.to_owned()), delay_id, action, identity)
             .await
@@ -1916,7 +1954,7 @@ mod tests {
                 delay_id,
                 room_id,
                 AppServiceIdentity {
-                    as_token: "as_token",
+                    as_token: &"as_token".into(),
                     user_id: "@user:example.com",
                 },
             )
@@ -2691,7 +2729,7 @@ mod tests {
                 &CsApiUrl(hs.server.url.clone()),
                 "!room:example.com",
                 JoinedSubject::User("@alice:example.com"),
-                "as_token",
+                &"as_token".into(),
             )
             .await
             .expect("unexpected error");
@@ -2718,7 +2756,7 @@ mod tests {
                 &CsApiUrl(hs.server.url.clone()),
                 "!room:example.com",
                 JoinedSubject::User("@alice:example.com"),
-                "as_token",
+                &"as_token".into(),
             )
             .await
             .expect("unexpected error");
@@ -2739,7 +2777,7 @@ mod tests {
                 &CsApiUrl(server.url.clone()),
                 "!room:example.com",
                 JoinedSubject::User("@alice:example.com"),
-                "as_token",
+                &"as_token".into(),
             )
             .await
             .expect_err("expected an error for a non-2xx is_joined response");
@@ -2756,7 +2794,7 @@ mod tests {
                 &CsApiUrl(hs.server.url.clone()),
                 "!room:example.com",
                 JoinedSubject::User("@alice:example.com"),
-                "the_as_token",
+                &"the_as_token".into(),
             )
             .await
             .expect("unexpected error");
@@ -2790,7 +2828,7 @@ mod tests {
                 &CsApiUrl(hs.server.url.clone()),
                 "!room:example.com",
                 JoinedSubject::Server("other.example.org"),
-                "the_as_token",
+                &"the_as_token".into(),
             )
             .await
             .expect("unexpected error");
@@ -3059,7 +3097,7 @@ mod tests {
             &self,
             _url: &str,
             _key: &str,
-            _secret: &str,
+            _secret: &SecretString,
         ) -> Arc<dyn RoomServiceClient> {
             self.client.clone()
         }
@@ -3322,7 +3360,8 @@ mod tests {
 
         // ws scheme + path prefix, as configured for reverse-proxied setups.
         let lk_url = format!("ws{}/livekit/sfu", server.url.strip_prefix("http").unwrap());
-        let client = RealDeps::default().new_room_service_client(&lk_url, "devkey", "secret");
+        let client =
+            RealDeps::default().new_room_service_client(&lk_url, "devkey", &"secret".into());
         let info = client
             .create_room(CreateRoomParams {
                 name: "room".into(),
@@ -3374,7 +3413,8 @@ mod tests {
         let lk_url = format!("wss://127.0.0.1:{}", addr.port());
 
         // With TLS verification, the self-signed server must be rejected.
-        let client = RealDeps::default().new_room_service_client(&lk_url, "devkey", "secret");
+        let client =
+            RealDeps::default().new_room_service_client(&lk_url, "devkey", &"secret".into());
         let err = client
             .create_room(CreateRoomParams::default())
             .await
@@ -3389,7 +3429,7 @@ mod tests {
             skip_verify_tls: true,
             ..Default::default()
         }
-        .new_room_service_client(&lk_url, "devkey", "secret");
+        .new_room_service_client(&lk_url, "devkey", &"secret".into());
         let info = client
             .create_room(CreateRoomParams::default())
             .await
@@ -3535,7 +3575,7 @@ mod tests {
         RealDeps::default()
             .request_get_token_via_federation(
                 &CsApiUrl(fed_proxy.server.url.clone()),
-                "as_token",
+                &"as_token".into(),
                 "@alice:example.com",
                 &GetTokenCsRequest {
                     server_name: "remote.example.org".into(),

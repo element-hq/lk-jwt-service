@@ -52,3 +52,8 @@ in the Element Call repository). See its README for details.
 - `latest-ci`: built from every commit to `main`. Picks up changes immediately
   but may be unstable.
 - `<version>`, e.g. `0.10.0`: a specific release.
+
+## ADRs
+
+This repository uses Architecture Decision Records (ADRs) which are tracked in
+the [`adr`](../adr) folder.
