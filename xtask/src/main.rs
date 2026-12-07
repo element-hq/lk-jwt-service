@@ -54,6 +54,10 @@ USAGE:
 
     cargo xtask e2e-down
             Tear the stack down.
+
+    cargo xtask e2e-certs
+            Regenerate the test CA and the homeservers' TLS certificates in
+            e2e-tests/docker/certs.
 ";
 
 fn main() -> ExitCode {
@@ -77,6 +81,7 @@ fn main() -> ExitCode {
             dump_logs();
         }),
         "e2e-down" => stack_down(),
+        "e2e-certs" => generate_certs(),
         other => Err(format!("unknown task `{other}`\n\n{HELP}")),
     };
 
@@ -215,6 +220,62 @@ fn stack_down() -> Result<(), String> {
     let started = Instant::now();
     compose(&["down", "-v"])?;
     log!("stack torn down in {}", format_duration(started.elapsed()));
+    Ok(())
+}
+
+/// The server names the homeservers' TLS certificates are issued for.
+const HOMESERVER_NAMES: [&str; 2] = ["synapse-a.e2e.test", "synapse-b.e2e.test"];
+
+/// Regenerates the test CA and one TLS certificate per homeserver, replacing
+/// the files in `e2e-tests/docker/certs`.
+///
+/// The CA's private key is never written out, so the CA and all certificates
+/// are always replaced together.
+fn generate_certs() -> Result<(), String> {
+    use rcgen::{
+        BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer,
+        KeyPair, KeyUsagePurpose, date_time_ymd,
+    };
+
+    let dir = docker_dir().join("certs");
+    let write = |name: String, contents: String| {
+        let path = dir.join(name);
+        std::fs::write(&path, contents)
+            .map_err(|e| format!("failed to write {}: {e}", path.display()))?;
+        log!("wrote {}", path.display());
+        Ok::<(), String>(())
+    };
+    let failed = |e: rcgen::Error| format!("failed to generate certificates: {e}");
+    // The certificates are test fixtures, so they effectively never expire.
+    let validity = (date_time_ymd(2026, 1, 1), date_time_ymd(2126, 1, 1));
+
+    let ca_key = KeyPair::generate().map_err(failed)?;
+    let mut ca = CertificateParams::new(Vec::<String>::new()).map_err(failed)?;
+    ca.distinguished_name
+        .push(DnType::CommonName, "lk-jwt-service e2e test CA");
+    ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    ca.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+    (ca.not_before, ca.not_after) = validity;
+    write(
+        "ca.crt".into(),
+        ca.self_signed(&ca_key).map_err(failed)?.pem(),
+    )?;
+    let issuer = Issuer::new(ca, ca_key);
+
+    for name in HOMESERVER_NAMES {
+        let key = KeyPair::generate().map_err(failed)?;
+        let mut params = CertificateParams::new(vec![name.to_owned()]).map_err(failed)?;
+        params.distinguished_name.push(DnType::CommonName, name);
+        // rustls rejects server certificates that are marked as a CA.
+        params.is_ca = IsCa::ExplicitNoCa;
+        params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+        params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+        params.use_authority_key_identifier_extension = true;
+        (params.not_before, params.not_after) = validity;
+        let cert = params.signed_by(&key, &issuer).map_err(failed)?;
+        write(format!("{name}.crt"), cert.pem())?;
+        write(format!("{name}.key"), key.serialize_pem())?;
+    }
     Ok(())
 }
 

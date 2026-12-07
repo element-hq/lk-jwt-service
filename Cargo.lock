@@ -3822,6 +3822,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "lk-jwt-service-e2e-tests",
+ "rcgen",
  "reqwest 0.13.5",
  "tokio",
 ]
