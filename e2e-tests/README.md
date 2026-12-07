@@ -11,6 +11,14 @@ has remote publishing switched off (default), stack B's has it switched on.
 Stack A's users may publish on stack B's SFU via the S-S API but not the
 other way round.
 
+The homeservers serve their federation API with certificates issued by a
+private test CA (`docker/certs/ca.crt`). Stack A's JWT service trusts that CA
+through `SSL_CERT_FILE`, so its tests of the legacy endpoints, which verify
+OpenID tokens over federation, double as the test for custom CA support.
+Stack B's JWT service sets `LIVEKIT_INSECURE_SKIP_VERIFY_TLS` instead.
+
+The CA and all certificates can be regenerated via `cargo xtask e2e-certs`.
+
 ```
    e2e test binary (`cargo test`, driven from the host)
         │

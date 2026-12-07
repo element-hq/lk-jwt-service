@@ -7,5 +7,6 @@ publish = false
 
 [dependencies]
 lk-jwt-service-e2e-tests = { path = "../e2e-tests" }
+rcgen = "0.14"
 reqwest = { version = "0.13", default-features = false }
 tokio = { version = "1", features = ["rt", "time"] }

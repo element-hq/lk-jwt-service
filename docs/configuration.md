@@ -126,7 +126,9 @@ Redis URL, e.g. `redis://redis:6379`, or `rediss://...` for TLS, to retain
 delegated leave events across restarts. Without this setting, delegated events
 are stored in memory only, and lost when the service restarts. If not included
 in the URL, the password can be set with `LIVEKIT_REDIS_PASSWORD`. With
-`rediss://`, the server certificate is verified against the system trust store.
+`rediss://`, the server certificate is verified against the system trust store,
+or against the CAs from [`SSL_CERT_FILE` and `SSL_CERT_DIR`](#ssl_cert_file-and-ssl_cert_dir)
+if either is set.
 
 ## Optional settings
 
@@ -158,6 +160,21 @@ Default: `:8080`
 `debug`, `info`, `warn` or `error`.
 
 Default: `info`
+
+### `SSL_CERT_FILE` and `SSL_CERT_DIR`
+
+On Linux (which includes the Docker image), use these to trust a private
+certificate authority (CA) on outgoing connections, e.g. when your homeserver,
+LiveKit SFU or Redis use certificates from an internal CA.
+
+- `SSL_CERT_FILE`: path to a file with one or more CA certificates in PEM
+  format.
+- `SSL_CERT_DIR`: colon-separated list of directories containing CA
+  certificate files in PEM format.
+
+If either variable is set, the system's CA certificates are *not* loaded.
+
+Default: unset
 
 ### `LIVEKIT_INSECURE_SKIP_VERIFY_TLS`
 
