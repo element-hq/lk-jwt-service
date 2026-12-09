@@ -84,6 +84,10 @@ jobs:
           healthcheck: target/${{ matrix.target }}/release/healthcheck
           qemu: ${{ matrix.qemu }}
           qemu-cpu: ${{ matrix.qemu_cpu }}
+      - name: Install syft
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      - name: Check SBOM
+        run: cargo xtask sbom "target/${{ matrix.target }}/release/lk-jwt-service" "target/${{ matrix.target }}/release/healthcheck"
       - name: Upload binary as artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
