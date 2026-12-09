@@ -39,9 +39,6 @@ jobs:
             # ARMv8.0-A (no LSE atomics, no SVE, no v8.2 extensions).
             qemu_cpu: cortex-a53
     runs-on: ${{ matrix.runner }}
-    env:
-      TARGET: ${{ matrix.target }}
-      BINARY: build/lk-jwt-service_linux_${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,15 +61,15 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: mkdir build
       - name: Build static binary
-        run: cargo build --release --locked --target "$TARGET"
+        run: cargo build --release --locked --target "${{ matrix.target }}"
         env:
           CC: musl-gcc
           CFLAGS: ${{ matrix.cflags }}
-      - run: cp "target/$TARGET/release/lk-jwt-service" "$BINARY"
+      - run: cp "target/${{ matrix.target }}/release/lk-jwt-service" "build/lk-jwt-service_linux_${{ matrix.arch }}"
       - name: Smoke test
         uses: $/.github/actions/smoke-test-binaries
         with:
-          service: ${{ env.BINARY }}
+          service: target/${{ matrix.target }}/release/lk-jwt-service
           healthcheck: target/${{ matrix.target }}/release/healthcheck
           qemu: ${{ matrix.qemu }}
           qemu-cpu: ${{ matrix.qemu_cpu }}
