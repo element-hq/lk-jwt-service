@@ -9,6 +9,14 @@ ARG CARGO_FEATURES=""
 # vendored aws-lc-sys / ring C code pulled in by rustls.
 RUN apk add --no-cache musl-dev cmake make gcc g++ perl linux-headers ca-certificates
 
+# Use cargo-auditable to embed the list of crates the binaries were built from
+# into the binaries themselves. The final `FROM scratch` image would otherwise
+# not be compatible with SBOM generators.
+#
+# renovate: datasource=crate depName=cargo-auditable
+ARG CARGO_AUDITABLE_VERSION=0.7.8
+RUN cargo install cargo-auditable --locked --version "$CARGO_AUDITABLE_VERSION"
+
 # Cargo needs every member's manifest present to resolve the workspace at all,
 # even though the production build below only compiles the -p lk-jwt-service
 # package.
@@ -24,7 +32,7 @@ RUN mkdir -p src/bin integration-tests/src e2e-tests/src xtask/src \
     && echo "fn main() {}" > src/bin/healthcheck.rs \
     && echo "fn main() {}" > xtask/src/main.rs \
     && touch src/lib.rs integration-tests/src/lib.rs e2e-tests/src/lib.rs \
-    && cargo build -p lk-jwt-service --release --locked --features "$CARGO_FEATURES" \
+    && cargo auditable build -p lk-jwt-service --release --locked --features "$CARGO_FEATURES" \
     && rm -rf src
 
 COPY src ./src
@@ -38,7 +46,7 @@ RUN if [ -n "$RELEASE_TAG" ]; then sh /tmp/inject-version.sh "$RELEASE_TAG"; fi
 # stub build above, so cargo would otherwise consider them unchanged and
 # skip recompilation entirely.
 RUN find src -name '*.rs' -exec touch {} + \
-    && cargo build -p lk-jwt-service --release --locked --features "$CARGO_FEATURES"
+    && cargo auditable build -p lk-jwt-service --release --locked --features "$CARGO_FEATURES"
 RUN cp target/release/lk-jwt-service /lk-jwt-service \
     && cp target/release/healthcheck /lk-jwt-service-healthcheck
 

@@ -4,6 +4,7 @@
     "config:recommended",
     "schedule:monthly",
     "helpers:pinGitHubActionDigestsToSemver",
+    "customManagers:dockerfileVersions",
     ":enableVulnerabilityAlertsWithLabel(security)"
   ],
   "addLabels": ["dependencies"],

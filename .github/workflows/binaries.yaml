@@ -59,9 +59,20 @@ jobs:
           key: ${{ matrix.target }}
       - name: Install musl toolchain
         run: sudo apt-get update && sudo apt-get install -y musl-tools
+      # Use cargo-auditable to embed the list of crates the binaries were built from
+      # into the binaries themselves. The binaries would otherwise not be compatible
+      # with SBOM generators.
+      - name: Install cargo-auditable
+        run: |
+          version=$(sed -n 's/^ARG CARGO_AUDITABLE_VERSION=//p' Dockerfile)
+          if [ -z "$version" ]; then
+            echo "::error::No CARGO_AUDITABLE_VERSION found in the Dockerfile"
+            exit 1
+          fi
+          cargo install cargo-auditable --locked --version "$version"
       - run: mkdir build
       - name: Build static binary
-        run: cargo build --release --locked --target "${{ matrix.target }}"
+        run: cargo auditable build --release --locked --target "${{ matrix.target }}"
         env:
           CC: musl-gcc
           CFLAGS: ${{ matrix.cflags }}
