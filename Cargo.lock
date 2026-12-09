@@ -3882,6 +3882,7 @@ dependencies = [
  "lk-jwt-service-e2e-tests",
  "rcgen",
  "reqwest 0.13.5",
+ "serde_json",
  "tokio",
 ]
 
