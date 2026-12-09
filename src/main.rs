@@ -20,7 +20,7 @@ use lk_jwt_service::store::{Store, new_redis_store};
 async fn main() {
     // Multiple rustls crypto backends are enabled in the dependency graph,
     // so the process-level provider must be picked explicitly.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     let log_level_string = std::env::var("LIVEKIT_LOG_LEVEL").unwrap_or_default();
     let (level, level_note) = match log_level_string.to_lowercase().as_str() {
