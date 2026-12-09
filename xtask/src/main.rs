@@ -5,10 +5,6 @@
 
 //! Workspace automation, invoked through the `cargo xtask` alias defined in
 //! `.cargo/config.toml`.
-//!
-//! It exists for the end-to-end suite: bringing its Docker Compose stack up
-//! costs minutes, so the tests don't do it themselves. This task can bring the
-//! stack up once, run e2e tests against it and tear the stack down.
 
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -58,6 +54,16 @@ USAGE:
     cargo xtask e2e-certs
             Regenerate the test CA and the homeservers' TLS certificates in
             e2e-tests/docker/certs.
+
+    cargo xtask sbom <target>...
+            Scan each target with syft and verifies that it contains a valid
+            SBOM. A target is anything syft can scan, typically one of our
+            binaries, e.g.
+
+                cargo xtask sbom target/release/lk-jwt-service \\
+                    target/release/healthcheck
+
+            Needs syft (https://github.com/anchore/syft) on the PATH.
 ";
 
 fn main() -> ExitCode {
@@ -82,6 +88,7 @@ fn main() -> ExitCode {
         }),
         "e2e-down" => stack_down(),
         "e2e-certs" => generate_certs(),
+        "sbom" => sbom_task(args),
         other => Err(format!("unknown task `{other}`\n\n{HELP}")),
     };
 
@@ -99,7 +106,7 @@ fn main() -> ExitCode {
 }
 
 /// Runs the end-to-end suite against a single, shared stack.
-fn e2e_task(args: std::iter::Skip<std::env::Args>) -> Result<(), String> {
+fn e2e_task(args: impl Iterator<Item = String>) -> Result<(), String> {
     // Everything up to `--` is ours, everything after it is `cargo test`'s.
     let mut keep = false;
     let mut logs = false;
@@ -560,6 +567,129 @@ fn compose_cli() -> &'static ComposeCli {
 
         ComposeCli { program, args }
     })
+}
+
+// ── SBOM checks ──────────────────────────────────────────────────────────────
+
+/// A crate that both of our binaries depend on. It's a direct dependency, so
+/// Cargo.lock only holds a single version of it.
+const SBOM_CANARY: &str = "tokio";
+
+/// Checks that a scanner finds [`SBOM_CANARY`] in each of the given targets,
+/// in the version that Cargo.lock pins.
+fn sbom_task(args: impl Iterator<Item = String>) -> Result<(), String> {
+    let targets: Vec<String> = args.collect();
+    if targets.is_empty() {
+        return Err(format!("`sbom` needs at least one target\n\n{HELP}"));
+    }
+
+    let canary_version = locked_version(SBOM_CANARY)?;
+    log!("expecting {SBOM_CANARY} {canary_version} in every target, as pinned by Cargo.lock");
+
+    let mut failures = Vec::new();
+    for target in &targets {
+        if let Err(e) = check_sbom(target, &canary_version) {
+            log!("  ✗ {e}");
+            failures.push(target.as_str());
+        }
+    }
+
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "no usable SBOM for {} of {} targets: {}",
+            failures.len(),
+            targets.len(),
+            failures.join(", ")
+        ))
+    }
+}
+
+/// The version of the given crate in the workspace's Cargo.lock. Fails if
+/// the lockfile holds several versions of it.
+fn locked_version(krate: &str) -> Result<String, String> {
+    let path = repo_root().join("Cargo.lock");
+    let lockfile = std::fs::read_to_string(&path)
+        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+
+    // Cargo writes each package's `version` line right after its `name` line.
+    let name_line = format!("name = \"{krate}\"");
+    let mut versions = Vec::new();
+    let mut lines = lockfile.lines();
+    while let Some(line) = lines.next() {
+        if line != name_line {
+            continue;
+        }
+        let version = lines
+            .next()
+            .and_then(|l| l.strip_prefix("version = \""))
+            .and_then(|l| l.strip_suffix('"'))
+            .ok_or_else(|| format!("no version follows {krate}'s name in Cargo.lock"))?;
+        versions.push(version.to_owned());
+    }
+
+    match versions.as_slice() {
+        [version] => Ok(version.clone()),
+        [] => Err(format!("{krate} isn't in Cargo.lock")),
+        several => Err(format!(
+            "Cargo.lock holds several versions of {krate} ({}), pick another canary",
+            several.join(", ")
+        )),
+    }
+}
+
+/// Scans one target with syft and fails unless it finds [`SBOM_CANARY`] in
+/// it, in the given version.
+fn check_sbom(target: &str, canary_version: &str) -> Result<(), String> {
+    log!("scanning {target}");
+    log!("$ syft scan {target} --output syft-json --quiet");
+    let output = Command::new("syft")
+        .args(["scan", target, "--output", "syft-json", "--quiet"])
+        .current_dir(repo_root()) // Run from the root so that relative paths work.
+        .stdin(Stdio::null())
+        .stderr(Stdio::inherit()) // Pass through to forward errors from syft.
+        .output()
+        .map_err(|e| format!("failed to run syft, is it installed? {e}"))?;
+    if !output.status.success() {
+        return Err(format!("syft failed on {target} ({})", output.status));
+    }
+
+    let sbom: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|e| format!("syft's output for {target} isn't valid JSON: {e}"))?;
+    let packages = sbom
+        .get("artifacts")
+        .and_then(|a| a.as_array())
+        .ok_or_else(|| format!("syft's output for {target} has no `artifacts` array"))?;
+
+    if packages.is_empty() {
+        return Err(format!("syft found no packages in {target}"));
+    }
+
+    log!("  {} packages found in {target}", packages.len());
+    let mut canary_versions = Vec::new();
+    for package in packages {
+        let field = |name| package.get(name).and_then(|v| v.as_str()).unwrap_or("?");
+        let (name, version) = (field("name"), field("version"));
+        log!("      {name} {version}");
+        if name == SBOM_CANARY {
+            canary_versions.push(version);
+        }
+    }
+
+    if canary_versions.is_empty() {
+        return Err(format!(
+            "{SBOM_CANARY} isn't among the packages syft found in {target}"
+        ));
+    }
+    if canary_versions.iter().any(|v| *v != canary_version) {
+        return Err(format!(
+            "{target} has {SBOM_CANARY} {}, but Cargo.lock pins {canary_version}",
+            canary_versions.join(" and ")
+        ));
+    }
+    log!("  ✓ {target} has {SBOM_CANARY} {canary_version}");
+    Ok(())
 }
 
 // ── Odds and ends ────────────────────────────────────────────────────────────
