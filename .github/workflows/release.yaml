@@ -2,8 +2,7 @@ name: "Create draft release after tag"
 on:
   push:
     tags: ["v*"]
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   build:
@@ -16,6 +15,8 @@ jobs:
   create-release:
     needs: ["build"]
     runs-on: ubuntu-26.04
+    permissions:
+      contents: write
     steps:
       - name: "Extract version"
         run: echo "IMAGE_VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_ENV
