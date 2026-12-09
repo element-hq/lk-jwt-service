@@ -22,47 +22,47 @@ path = "src/bin/healthcheck.rs"
 appservice-ping-trigger = []
 
 [dependencies]
-livekit-api = { version = "0.11", features = ["rustls-tls-native-roots"] }
-livekit-protocol = "0.9"
+livekit-api = { version = "=0.11.0", features = ["rustls-tls-native-roots"] }
+livekit-protocol = "=0.9.0"
 # Must match livekit-protocol's prost version.
 prost = "0.14"
 
-tokio = { version = "1", features = ["full"] }
-tokio-util = { version = "0.7", features = ["rt"] }
+tokio = { version = "=1.54.1", features = ["full"] }
+tokio-util = { version = "=0.7.20", features = ["rt"] }
 
-axum = "0.8"
-tower = { version = "0.5", features = ["util"] }
+axum = "=0.8.9"
+tower = { version = "=0.5.3", features = ["util"] }
 
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-async-trait = "0.1"
-thiserror = "2"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+async-trait = "=0.1.92"
+thiserror = "=2.0.21"
 
-reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "charset", "http2", "query", "system-proxy"] }
-redis = { version = "0.32", features = ["tokio-comp", "tokio-rustls-comp", "connection-manager"] }
+reqwest = { version = "=0.13.5", default-features = false, features = ["json", "rustls", "charset", "http2", "query", "system-proxy"] }
+redis = { version = "=0.32.7", features = ["tokio-comp", "tokio-rustls-comp", "connection-manager"] }
 
-chrono = { version = "0.4", features = ["serde"] }
-rand = "0.10"
-sha2 = "0.11"
-subtle = "2"
-base64 = "0.23"
-data-encoding = "2"
-url = "2"
-http = "1"
-httpdate = "1"
+chrono = { version = "=0.4.45", features = ["serde"] }
+rand = "=0.10.4"
+sha2 = "=0.11.1"
+subtle = "=2.6.1"
+base64 = "=0.23.1"
+data-encoding = "=2.11.1"
+url = "=2.5.9"
+http = "=1.5.0"
+httpdate = "=1.0.3"
 
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-futures = "0.3"
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
-rust-yaml = "1.1.0"
-resolvematrix = { version = "1.6.0", default-features = false }
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
+futures = "=0.3.34"
+rustls = { version = "=0.23.46", default-features = false, features = ["ring"] }
+rust-yaml = "=1.1.0"
+resolvematrix = { version = "=1.6.0", default-features = false }
 
 [dev-dependencies]
-tokio = { version = "1", features = ["test-util"] }
-jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
-temp-env = "0.3"
-http-body-util = "0.1"
-rcgen = "0.14"
-axum-server = { version = "0.9", features = ["tls-rustls"] }
-tokio-rustls = { version = "0.26", default-features = false }
+tokio = { version = "=1.54.1", features = ["test-util"] }
+jsonwebtoken = { version = "=12.0.0", features = ["aws_lc_rs"] }
+temp-env = "=0.3.6"
+http-body-util = "=0.1.5"
+rcgen = "=0.14.10"
+axum-server = { version = "=0.9.2", features = ["tls-rustls"] }
+tokio-rustls = { version = "=0.26.4", default-features = false }
