@@ -42,6 +42,22 @@ jobs:
           args: --no-progress --include-fragments '**/*.md'
           fail: true
 
+  renovate:
+    timeout-minutes: 10
+    name: Renovate config
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate renovate.json
+        uses: docker://ghcr.io/renovatebot/renovate:45.14.1
+        with:
+          # --strict also fails on config that needs migrating to newer option names.
+          args: renovate-config-validator --strict
+
   zizmor:
     name: zizmor
     runs-on: ubuntu-26.04
