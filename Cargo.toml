@@ -39,7 +39,7 @@ async-trait = "=0.1.92"
 thiserror = "=2.0.21"
 
 reqwest = { version = "=0.13.5", default-features = false, features = ["json", "rustls", "charset", "http2", "query", "system-proxy"] }
-redis = { version = "=0.32.7", features = ["tokio-comp", "tokio-rustls-comp", "connection-manager"] }
+redis = { version = "=1.8.3", features = ["tokio-comp", "tokio-rustls-comp", "connection-manager"] }
 
 chrono = { version = "=0.4.45", features = ["serde"] }
 rand = "=0.10.4"
