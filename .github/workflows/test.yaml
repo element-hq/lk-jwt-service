@@ -90,7 +90,7 @@ jobs:
           fi
 
       - name: Install ESS test dependencies
-        uses: element-hq/setup-ess-cluster-action@23c5b953699591752a7385e143af59607a68c85e # release/v2
+        uses: element-hq/setup-ess-cluster-action@2c9280822bd97f6fb72c205b3c0766e66a555141 # release/v2
         with:
           ess-helm-ref: ${{ steps.check-branch.outputs.ref }}
 
