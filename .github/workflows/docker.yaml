@@ -79,6 +79,20 @@ jobs:
           qemu: ${{ matrix.qemu }}
           qemu-cpu: ${{ matrix.qemu_cpu }}
 
+      # We don't set up any Rust cache to avoid cache poisoning.
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: 1.100.1
+
+      - name: Install syft
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+
+      - name: Check SBOM
+        env:
+          IMAGE_ROOT: ${{ runner.temp }}/image
+        run: cargo xtask sbom "$IMAGE_ROOT/lk-jwt-service" "$IMAGE_ROOT/lk-jwt-service-healthcheck"
+
   # The build job has access to the registry credentials. It must not run any code from the repository.
   build:
     strategy:
