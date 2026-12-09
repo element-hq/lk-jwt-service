@@ -30,6 +30,11 @@
       "matchManagers": ["cargo"],
       "matchPackageNames": ["prost"],
       "enabled": false
+    },
+    {
+      "description": "Pin exact versions. With ranges, package managers like cargo resolve to the newest matching release when Renovate regenerates the lockfile. This can pull in versions that have not yet passed minimumReleaseAge (see https://github.com/renovatebot/renovate/issues/41624).",
+      "matchPackageNames": ["*"],
+      "rangeStrategy": "pin"
     }
   ],
   "semanticCommits": "disabled",
