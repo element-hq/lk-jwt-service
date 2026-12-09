@@ -328,7 +328,7 @@ pub(crate) mod test_support {
     pub(crate) async fn spawn_mini_redis_tls() -> MiniRedisTls {
         // Mirrors main.rs: multiple rustls crypto backends are compiled in, so
         // the process-level provider must be picked explicitly.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
         let certified = rcgen::generate_simple_self_signed(vec![
             "localhost".to_owned(),

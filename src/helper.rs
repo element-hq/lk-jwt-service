@@ -1497,7 +1497,7 @@ pub(crate) mod test_support {
     pub async fn spawn_https_server(router: Router) -> SocketAddr {
         // Multiple rustls crypto backends are enabled in the dependency
         // graph, so the process-level provider must be picked explicitly.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let cert = rcgen::generate_simple_self_signed(vec!["localhost".into(), "127.0.0.1".into()])
             .unwrap();
         let config = axum_server::tls_rustls::RustlsConfig::from_der(
