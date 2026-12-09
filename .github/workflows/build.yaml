@@ -14,7 +14,7 @@ jobs:
       contents: write
       packages: write
       id-token: write
-    uses: ./.github/workflows/docker.yaml
+    uses: $/.github/workflows/docker.yaml
     secrets:
       TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
       TS_AUDIENCE: ${{ secrets.TS_AUDIENCE }}
