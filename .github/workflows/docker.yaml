@@ -18,7 +18,9 @@ env:
   OCI_IMAGE_NAME: oci-push.vpn.infra.element.io/lk-jwt-service
 
 jobs:
-  build:
+  # All steps that run code from the repository on the runner are split out into this
+  # prebuild job that has no access to the registry.
+  prebuild:
     strategy:
       fail-fast: false
       matrix:
@@ -36,9 +38,64 @@ jobs:
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
+
+    name: Build & test (${{ matrix.platform }})
+
+    steps:
+      - name: Prepare
+        run: |
+          platform=${{ matrix.platform }}
+          echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          # If we're running on a tag, pass it down so that the Docker build can inject
+          # the version string into the Cargo manifest. Must match the build job, so
+          # that it reuses this build from the cache and what we test is what we publish.
+          build-args: |
+            RELEASE_TAG=${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+          # Build the image root filesystem to a local directory so that we can
+          # test the binaries.
+          outputs: type=local,dest=${{ runner.temp }}/image
+          cache-from: type=gha,scope=${{ env.PLATFORM_PAIR }}
+          cache-to: type=gha,mode=max,scope=${{ env.PLATFORM_PAIR }}
+
+      - name: Smoke test
+        uses: $/.github/actions/smoke-test-binaries
+        with:
+          service: ${{ runner.temp }}/image/lk-jwt-service
+          healthcheck: ${{ runner.temp }}/image/lk-jwt-service-healthcheck
+          qemu: ${{ matrix.qemu }}
+          qemu-cpu: ${{ matrix.qemu_cpu }}
+
+  # The build job has access to the registry credentials. It must not run any code from the repository.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-26.04
+          - platform: linux/arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    needs: prebuild
+    permissions:
+      contents: read
       packages: write
 
-    name: Build & publish on GHCR (${{ matrix.platform }})
+    name: Publish on GHCR (${{ matrix.platform }})
 
     steps:
       - name: Prepare
@@ -61,40 +118,20 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: Pre-build image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: ${{ matrix.platform }}
-          # Build the image root filesystem to a local directory first so that we
-          # can smoke test the binaries.
-          outputs: type=local,dest=${{ runner.temp }}/image
-          cache-from: type=gha,scope=${{ env.PLATFORM_PAIR }}
-          cache-to: type=gha,mode=max,scope=${{ env.PLATFORM_PAIR }}
-
-      - name: Smoke test
-        uses: $/.github/actions/smoke-test-binaries
-        with:
-          service: ${{ runner.temp }}/image/lk-jwt-service
-          healthcheck: ${{ runner.temp }}/image/lk-jwt-service-healthcheck
-          qemu: ${{ matrix.qemu }}
-          qemu-cpu: ${{ matrix.qemu_cpu }}
-
       - name: Build and push image by digest
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: ${{ matrix.platform }}
-          # If we're running on a tag, pass it down so that the Docker build can inject
-          # the version string into the Cargo manifest.
+          # Must match the prebuild job, so that we pull the image from the cach
+          # instead of rebuilding it.
           build-args: |
             RELEASE_TAG=${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
           provenance: mode=max
           sbom: true
           outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ env.PLATFORM_PAIR }}
-          cache-to: type=gha,mode=max,scope=${{ env.PLATFORM_PAIR }}
 
       - name: Export digest
         env:
