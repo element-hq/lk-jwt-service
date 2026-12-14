@@ -6,10 +6,10 @@
 use lk_jwt_service_e2e_tests::{
     LIVEKIT_A_SFU_ADDR, LIVEKIT_A_URL, LIVEKIT_B_SFU_ADDR, LIVEKIT_B_URL, LiveKitParticipant,
     M_CALL_ROOM_SLOT_ID, M_CALL_ROOM_SLOT_ID_UNSTABLE, MatrixUser, SYNAPSE_A_CS_API_URL,
-    SYNAPSE_A_SERVER_NAME, SYNAPSE_B_CS_API_URL, SYNAPSE_B_SERVER_NAME, assert_stack_is_up,
-    attempt_publish_track, create_and_join_room, create_and_join_room_with_guest_access,
-    get_livekit_token, join_room_via, register_guest, register_user,
-    verify_livekit_token_is_usable,
+    SYNAPSE_A_SERVER_NAME, SYNAPSE_B_CS_API_URL, SYNAPSE_B_SERVER_NAME, SYNAPSE_C_CS_API_URL,
+    assert_stack_is_up, attempt_publish_track, create_and_join_room,
+    create_and_join_room_with_guest_access, get_livekit_token, join_room_via, register_guest,
+    register_user, verify_livekit_token_is_usable,
 };
 
 /// Low-level POST to `/rtc/livekit/get_token` through `cs_api_url` as `user`,
@@ -496,4 +496,105 @@ async fn get_token_remote_sfu_m_call_room_slot_stable_and_unstable_share_a_room(
     );
     bob_participant.disconnect().await;
     alice_participant.disconnect().await;
+}
+
+/// Two services fronting the same SFU keep their token bearers in separate
+/// LiveKit rooms, even for the same Matrix room and slot. A client that holds
+/// a token from each service for the same SFU URL and LiveKit identity can
+/// thus use both without one connection terminating the other
+/// (adr/2-per-server-rooms.md). Stacks B and C share stack B's SFU.
+#[tokio::test]
+async fn get_token_services_sharing_an_sfu_use_separate_rooms() {
+    assert_stack_is_up();
+
+    // Bob creates (and thus joins) a room on hs B, requests a token from hs
+    // B's service and connects to the shared SFU.
+    let bob = register_user(SYNAPSE_B_CS_API_URL, "bob", "e2e-test-password").await;
+    let room_id = create_and_join_room(SYNAPSE_B_CS_API_URL, &bob).await;
+    let bob_jwt = get_livekit_token(
+        SYNAPSE_B_CS_API_URL,
+        &bob,
+        LIVEKIT_B_URL,
+        &room_id,
+        M_CALL_ROOM_SLOT_ID,
+        "e2e-member-bob",
+    )
+    .await;
+    let bob_participant = LiveKitParticipant::connect(LIVEKIT_B_SFU_ADDR, &bob_jwt).await;
+
+    // Carol, on hs C, joins the same Matrix room and requests a token for
+    // the very same SFU URL and slot from her own homeserver's service.
+    let carol = register_user(SYNAPSE_C_CS_API_URL, "carol", "e2e-test-password").await;
+    join_room_via(
+        SYNAPSE_C_CS_API_URL,
+        &carol,
+        &room_id,
+        SYNAPSE_B_SERVER_NAME,
+    )
+    .await;
+    let carol_local_jwt = get_livekit_token(
+        SYNAPSE_C_CS_API_URL,
+        &carol,
+        LIVEKIT_B_URL,
+        &room_id,
+        M_CALL_ROOM_SLOT_ID,
+        "e2e-member-carol",
+    )
+    .await;
+    let carol_local_participant =
+        LiveKitParticipant::connect(LIVEKIT_B_SFU_ADDR, &carol_local_jwt).await;
+
+    // hs C's service put Carol into a LiveKit room of its own.
+    assert_ne!(
+        carol_local_participant.join_info.room_name, bob_participant.join_info.room_name,
+        "expected the two services to use different LiveKit rooms on the shared SFU"
+    );
+    assert!(
+        !carol_local_participant
+            .join_info
+            .other_participant_identities
+            .contains(&bob_participant.join_info.identity),
+        "expected carol not to meet bob in hs C's LiveKit room, got {:?}",
+        carol_local_participant
+            .join_info
+            .other_participant_identities
+    );
+
+    // Carol additionally requests a token from hs B's service, relayed
+    // through her own homeserver, with the same member ID and thus the same
+    // LiveKit identity. This one leads to the room Bob is in.
+    let carol_relayed_jwt = get_relayed_livekit_token(
+        SYNAPSE_C_CS_API_URL,
+        &carol,
+        SYNAPSE_B_SERVER_NAME,
+        LIVEKIT_B_URL,
+        &room_id,
+        M_CALL_ROOM_SLOT_ID,
+        "e2e-member-carol",
+    )
+    .await;
+    let carol_relayed_participant =
+        LiveKitParticipant::connect(LIVEKIT_B_SFU_ADDR, &carol_relayed_jwt).await;
+    assert_eq!(
+        carol_relayed_participant.join_info.identity, carol_local_participant.join_info.identity,
+        "expected both services to derive the same LiveKit identity for carol"
+    );
+    assert_eq!(
+        carol_relayed_participant.join_info.room_name, bob_participant.join_info.room_name,
+        "expected hs B's service to put carol into the same LiveKit room as bob"
+    );
+    assert!(
+        carol_relayed_participant
+            .join_info
+            .other_participant_identities
+            .contains(&bob_participant.join_info.identity),
+        "expected carol to meet bob in hs B's LiveKit room, got {:?}",
+        carol_relayed_participant
+            .join_info
+            .other_participant_identities
+    );
+
+    carol_relayed_participant.disconnect().await;
+    carol_local_participant.disconnect().await;
+    bob_participant.disconnect().await;
 }

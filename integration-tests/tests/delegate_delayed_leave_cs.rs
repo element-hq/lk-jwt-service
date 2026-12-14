@@ -312,7 +312,7 @@ async fn restart_and_send_use_identity_assertion() {
     assert_eq!(status, 200, "body: {body}");
 
     // The job should be persisted.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = livekit_identity(&user.user_id, "member-1");
     expect_job_persisted(&redis, &room, &identity);
 
@@ -392,7 +392,7 @@ async fn delay_timeout_looked_up() {
     );
 
     // The job is scheduled off the looked-up delay.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = livekit_identity(&user.user_id, "member-1");
     expect_job_persisted(&redis, &room, &identity);
 }

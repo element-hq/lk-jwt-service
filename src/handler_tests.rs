@@ -2141,8 +2141,8 @@ async fn test_handle_get_token_success() {
     let want_sub_hash = sha2::Sha256::digest(&want_sub_raw);
     let want_sub = base64::engine::general_purpose::STANDARD_NO_PAD.encode(want_sub_hash);
     assert_eq!(claims["sub"], serde_json::Value::String(want_sub), "sub");
-    // MSC-4195 room hash of ("!roomid:example.com", "slot1234").
-    const WANT_ROOM: &str = "O8437W3+jmzMVjoIP3tNwbm+XxHQk2iKpOA7aqw3qSc";
+    // Room hash of ("!roomid:example.com", "slot1234", "example.com").
+    const WANT_ROOM: &str = "XeCRmJQsaj1ezP32NsgH3oYvGYHE2m+qh6ZLmkxEzeE";
     assert_eq!(
         claims["video"]["room"],
         serde_json::Value::String(WANT_ROOM.into()),
@@ -2767,7 +2767,12 @@ async fn test_handle_get_token_cs_success() {
 #[tokio::test]
 async fn test_handle_get_token_cs_m_call_room_slot_spellings() {
     const MATRIX_ROOM: &str = "!room:example.com";
-    let want_room = livekit_room_alias_for(MATRIX_ROOM, crate::helper::M_CALL_ROOM_SLOT_ID).0;
+    let want_room = livekit_room_alias_for(
+        MATRIX_ROOM,
+        crate::helper::M_CALL_ROOM_SLOT_ID,
+        "example.com",
+    )
+    .0;
 
     for slot_id in ["m.call#room", "m.call#ROOM"] {
         let deps = HandlerTestDeps {
@@ -4195,7 +4200,7 @@ async fn test_handle_sfu_get_success() {
     let claims = parse_jwt_claims(&sfu_response.jwt, &handler.livekit_auth.secret);
     let want_sub = format!("{CLAIMED_USER_SUB}:{DEVICE_ID}");
     assert_eq!(claims["sub"], serde_json::Value::String(want_sub), "sub");
-    let want_room = livekit_room_alias_for(MATRIX_ROOM, "m.call#room").0;
+    let want_room = livekit_room_alias_for(MATRIX_ROOM, "m.call#room", "example.com").0;
     assert_eq!(
         claims["video"]["room"],
         serde_json::Value::String(want_room),

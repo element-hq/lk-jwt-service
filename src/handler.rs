@@ -984,7 +984,8 @@ impl Handler {
 
         let lk_identity = LiveKitIdentity(format!("{matrix_id}:{}", req.device_id));
         let slot_id = M_CALL_ROOM_SLOT_ID;
-        let lk_room_alias = livekit_room_alias_for(&req.room, slot_id);
+        let lk_room_alias =
+            livekit_room_alias_for(&req.room, slot_id, &self.app_service_config.hs_server_name);
 
         let token = self.get_join_token_or_internal_error(
             &lk_room_alias,
@@ -1052,8 +1053,11 @@ impl Handler {
 
         let lk_identity =
             legacy_livekit_identity_for(&matrix_id, &req.member.claimed_device_id, &req.member.id);
-        let lk_room_alias =
-            livekit_room_alias_for(&req.room_id, map_to_stable_m_call_slot_id(&req.slot_id));
+        let lk_room_alias = livekit_room_alias_for(
+            &req.room_id,
+            map_to_stable_m_call_slot_id(&req.slot_id),
+            &self.app_service_config.hs_server_name,
+        );
 
         let token = self.get_join_token_or_internal_error(
             &lk_room_alias,
@@ -1134,8 +1138,11 @@ impl Handler {
 
         if is_local {
             let lk_identity = livekit_identity_for(mxid_header, &req.member_id);
-            let lk_room_alias =
-                livekit_room_alias_for(&req.room_id, map_to_stable_m_call_slot_id(&req.slot_id));
+            let lk_room_alias = livekit_room_alias_for(
+                &req.room_id,
+                map_to_stable_m_call_slot_id(&req.slot_id),
+                &self.app_service_config.hs_server_name,
+            );
 
             let token = self.get_join_token_or_internal_error(
                 &lk_room_alias,
@@ -1222,8 +1229,11 @@ impl Handler {
         self.require_matching_lk_url(&req.url, "get_token_ss")?;
 
         let lk_identity = livekit_identity_for(&req.user_id, &req.member_id);
-        let lk_room_alias =
-            livekit_room_alias_for(&req.room_id, map_to_stable_m_call_slot_id(&req.slot_id));
+        let lk_room_alias = livekit_room_alias_for(
+            &req.room_id,
+            map_to_stable_m_call_slot_id(&req.slot_id),
+            &self.app_service_config.hs_server_name,
+        );
 
         // Federated participants only subscribe unless the operator allows
         // remote publishing for their homeserver.
@@ -1274,8 +1284,11 @@ impl Handler {
 
         let lk_identity =
             legacy_livekit_identity_for(&matrix_id, &req.member.claimed_device_id, &req.member.id);
-        let lk_room_alias =
-            livekit_room_alias_for(&req.room_id, map_to_stable_m_call_slot_id(&req.slot_id));
+        let lk_room_alias = livekit_room_alias_for(
+            &req.room_id,
+            map_to_stable_m_call_slot_id(&req.slot_id),
+            &self.app_service_config.hs_server_name,
+        );
 
         info!(room = %lk_room_alias, lk_id = %lk_identity, delay_id = %req.delay_id,
             matrix_server_name = %req.openid_token.matrix_server_name,
@@ -1314,8 +1327,11 @@ impl Handler {
         })?;
 
         let lk_identity = livekit_identity_for(mxid_header, &req.member_id);
-        let lk_room_alias =
-            livekit_room_alias_for(&req.room_id, map_to_stable_m_call_slot_id(&req.slot_id));
+        let lk_room_alias = livekit_room_alias_for(
+            &req.room_id,
+            map_to_stable_m_call_slot_id(&req.slot_id),
+            &self.app_service_config.hs_server_name,
+        );
 
         let cs_api_url = self
             .resolve_cs_api_url_or_bad_request(&self.app_service_config.hs_server_name)
