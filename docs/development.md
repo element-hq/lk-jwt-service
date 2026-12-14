@@ -17,9 +17,9 @@ cargo xtask e2e                          # end-to-end tests, needs Docker
 - [`integration-tests`](../integration-tests) run the service binary against
   a fake homeserver, SFU and Redis. See the [README](../integration-tests/README.md)
   for more details.
-- [`e2e-tests`](../e2e-tests) run two Synapse homeservers, two LiveKit SFUs
-  and two instances of the service with Docker Compose, and test all
-  endpoints, including federation. See the [README](../e2e-tests/README.md)
+- [`e2e-tests`](../e2e-tests) run three Synapse homeservers, two LiveKit SFUs
+  and three instances of the service (two of them sharing an SFU) with Docker
+  Compose, and test all endpoints, including federation. See the [README](../e2e-tests/README.md)
   for further information. The configuration files in [`e2e-tests/docker`](../e2e-tests/docker)
   include comments and are a good reference for setting up a deployment.
 

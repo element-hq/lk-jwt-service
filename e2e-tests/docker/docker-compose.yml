@@ -29,8 +29,9 @@ services:
       - "18008:8008"
     networks:
       e2e:
-        # Lets synapse-b resolve and federate with this homeserver by its
-        # configured server_name, without needing .well-known or SRV setup.
+        # Lets the other homeservers resolve and federate with this homeserver
+        # by its configured server_name, without needing .well-known or SRV
+        # setup.
         aliases:
           - synapse-a.e2e.test
 
@@ -52,6 +53,24 @@ services:
         aliases:
           - synapse-b.e2e.test
 
+  synapse-c:
+    <<: *synapse-build
+    hostname: homeserver-c
+    environment:
+      - SYNAPSE_CONFIG_PATH=/config/homeserver.yaml
+    volumes:
+      - ./homeserver-c.yaml:/config/homeserver.yaml:ro
+      - ./app-service-c.yaml:/config/app-service-c.yaml:ro
+      - ./certs/synapse-c.e2e.test.crt:/config/tls.crt:ro
+      - ./certs/synapse-c.e2e.test.key:/config/tls.key:ro
+      - ./certs/ca.crt:/config/ca.crt:ro
+    ports:
+      - "18010:8008"
+    networks:
+      e2e:
+        aliases:
+          - synapse-c.e2e.test
+
   livekit-a:
     image: livekit/livekit-server:v1.13.11
     hostname: livekit-a
@@ -63,6 +82,7 @@ services:
     networks:
       - e2e
 
+  # Shared by jwt-service-b and jwt-service-c.
   livekit-b:
     image: livekit/livekit-server:v1.13.11
     hostname: livekit-b
@@ -90,7 +110,7 @@ services:
       # the private CA from ./certs. This stack trusts that CA through
       # SSL_CERT_FILE.
       - SSL_CERT_FILE=/etc/lk-jwt-service/ca.crt
-      - LIVEKIT_CS_API_URL_OVERRIDES=synapse-a.e2e.test=http://synapse-a:8008,synapse-b.e2e.test=http://synapse-b:8008
+      - LIVEKIT_CS_API_URL_OVERRIDES=synapse-a.e2e.test=http://synapse-a:8008,synapse-b.e2e.test=http://synapse-b:8008,synapse-c.e2e.test=http://synapse-c:8008
     volumes:
       - ./app-service-a.yaml:/etc/lk-jwt-service/app-service-a.yaml:ro
       - ./certs/ca.crt:/etc/lk-jwt-service/ca.crt:ro
@@ -117,13 +137,37 @@ services:
       # homeservers' federation API, which serves certificates issued by
       # the private CA from ./certs. This stack skips verification.
       - LIVEKIT_INSECURE_SKIP_VERIFY_TLS=YES_I_KNOW_WHAT_I_AM_DOING
-      - LIVEKIT_CS_API_URL_OVERRIDES=synapse-b.e2e.test=http://synapse-b:8008,synapse-a.e2e.test=http://synapse-a:8008
+      - LIVEKIT_CS_API_URL_OVERRIDES=synapse-b.e2e.test=http://synapse-b:8008,synapse-a.e2e.test=http://synapse-a:8008,synapse-c.e2e.test=http://synapse-c:8008
     volumes:
       - ./app-service-b.yaml:/etc/lk-jwt-service/app-service-b.yaml:ro
     ports:
       - "18081:8080"
     depends_on:
       - synapse-b
+      - livekit-b
+    networks:
+      - e2e
+
+  jwt-service-c:
+    <<: *jwt-service-build
+    hostname: jwt-service-c
+    environment:
+      # Reuse livekit-b alongside jwt-service-b, with the same LIVEKIT_URL
+      # and key pair.
+      - LIVEKIT_URL=ws://livekit-b:7880
+      - LIVEKIT_KEY=e2e_livekit_key_b
+      - LIVEKIT_SECRET=e2e_livekit_secret_b_0123456789ab
+      - LIVEKIT_AS_REGISTRATION_FILE=/etc/lk-jwt-service/app-service-c.yaml
+      - LIVEKIT_HS_SERVER_NAME=synapse-c.e2e.test
+      - SSL_CERT_FILE=/etc/lk-jwt-service/ca.crt
+      - LIVEKIT_CS_API_URL_OVERRIDES=synapse-c.e2e.test=http://synapse-c:8008,synapse-a.e2e.test=http://synapse-a:8008,synapse-b.e2e.test=http://synapse-b:8008
+    volumes:
+      - ./app-service-c.yaml:/etc/lk-jwt-service/app-service-c.yaml:ro
+      - ./certs/ca.crt:/etc/lk-jwt-service/ca.crt:ro
+    ports:
+      - "18082:8080"
+    depends_on:
+      - synapse-c
       - livekit-b
     networks:
       - e2e

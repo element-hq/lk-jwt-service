@@ -4,18 +4,24 @@ End-to-end test suite for lk-jwt-service. The suite drives the service
 integrated as a Matrix application service against a real Synapse instance
 and a real LiveKit SFU, all running as Docker containers.
 
-The stack is duplicated: two independent Synapse + lk-jwt-service +
+The stack consists of three parts. Two independent Synapse + lk-jwt-service +
 LiveKit trios, A and B, run alongside each other, so federated scenarios
 can be exercised, too. The two differ in one setting: stack A's JWT service
 has remote publishing switched off (default), stack B's has it switched on.
 Stack A's users may publish on stack B's SFU via the S-S API but not the
 other way round.
 
+A third stack, C, consists of a Synapse and an lk-jwt-service only. Its
+service fronts stack B's SFU with the same `LIVEKIT_URL` and key pair as
+stack B's service, but has remote publishing switched off (default). This
+allows testing several services sharing one SFU.
+
 The homeservers serve their federation API with certificates issued by a
 private test CA (`docker/certs/ca.crt`). Stack A's JWT service trusts that CA
 through `SSL_CERT_FILE`, so its tests of the legacy endpoints, which verify
 OpenID tokens over federation, double as the test for custom CA support.
-Stack B's JWT service sets `LIVEKIT_INSECURE_SKIP_VERIFY_TLS` instead.
+Stack B's JWT service sets `LIVEKIT_INSECURE_SKIP_VERIFY_TLS` instead. Stack
+C's JWT service trusts the CA like stack A's.
 
 The CA and all certificates can be regenerated via `cargo xtask e2e-certs`.
 
@@ -38,7 +44,14 @@ The CA and all certificates can be regenerated via `cargo xtask e2e-certs`.
  │   stack B                                                                │
  │   ┌───────────┐  AS/C-S API   ┌───────────────┐   Twirp  ┌───────────┐   │
  │   │ synapse-b │◀─────────────▶│ jwt-service-b │◀────────▶│ livekit-b │   │
- │   └───────────┘               └───────────────┘          └───────────┘   │
+ │   └─────┬─────┘               └───────────────┘          └───────────┘   │
+ │         │                                                      ▲         │
+ │         │ S-S API                                              │         │
+ │         ▼                                                      │         │
+ │   stack C                                                      │         │
+ │   ┌───────────┐  AS/C-S API   ┌───────────────┐   Twirp        │         │
+ │   │ synapse-c │◀─────────────▶│ jwt-service-c │◀───────────────┘         │
+ │   └───────────┘               └───────────────┘                          │
  │                                                                          │
  └──────────────────────────────────────────────────────────────────────────┘
 ```

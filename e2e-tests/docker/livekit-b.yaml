@@ -5,7 +5,9 @@ rtc:
   port_range_end: 50100
   use_external_ip: false
 # lk-jwt-service signs tokens and verifies webhooks with this key pair
-# (LIVEKIT_KEY / LIVEKIT_SECRET).
+# (LIVEKIT_KEY / LIVEKIT_SECRET). This SFU is shared by the services of
+# stacks B and C. The SFU signs webhooks with a single key, so both services
+# use the same key pair.
 keys:
   e2e_livekit_key_b: e2e_livekit_secret_b_0123456789ab
 room:
@@ -13,9 +15,12 @@ room:
   auto_create: false
 logging:
   level: info
-# Participant events for delegated leave events. The URL only has to be
-# reachable from the SFU. api_key must be the service's LIVEKIT_KEY.
+# Participant events for delegated leave events. The URLs only have to be
+# reachable from the SFU. api_key must be the services' LIVEKIT_KEY. Every
+# service receives the events of all rooms and ignores those of rooms it
+# doesn't manage.
 webhook:
   api_key: e2e_livekit_key_b
   urls:
     - http://jwt-service-b:8080/sfu_webhook
+    - http://jwt-service-c:8080/sfu_webhook
