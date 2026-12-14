@@ -21,8 +21,8 @@ pub const PACKAGE_NAME: &str = env!("CARGO_PKG_NAME");
 /// the stack is up and theirs to use. See [`assert_stack_is_up`].
 pub const STACK_RUNNING_ENV: &str = "LK_JWT_E2E_STACK_RUNNING";
 
-/// The application service ID both service instances are registered under
-/// (in docker/app-service-a.yaml and docker/app-service-b.yaml).
+/// The application service ID all service instances are registered under
+/// (in docker/app-service-{a,b,c}.yaml).
 pub const APPSERVICE_ID: &str = "lk-jwt-service";
 
 /// The stable slot ID of room-wide `m.call` application instances.
@@ -49,7 +49,7 @@ pub const APPSERVICE_A_AS_TOKEN: &str = "e2e_as_token_a";
 /// Stack A's service under test, published to the host.
 pub const AUTH_SERVICE_A_URL: &str = "http://127.0.0.1:18080";
 
-/// The LIVEKIT_A_URL stack A's jwt-service container is configured with. Only
+/// The LIVEKIT_URL stack A's jwt-service container is configured with. Only
 /// resolvable from inside the Docker network. To actually reach the same
 /// LiveKit instance from the host, use [`LIVEKIT_A_SFU_ADDR`] instead.
 pub const LIVEKIT_A_URL: &str = "ws://livekit-a:7880";
@@ -70,14 +70,27 @@ pub const SYNAPSE_B_SERVER_NAME: &str = "synapse-b.e2e.test";
 /// Stack B's service under test, published to the host.
 pub const AUTH_SERVICE_B_URL: &str = "http://127.0.0.1:18081";
 
-/// The LIVEKIT_A_URL stack B's jwt-service container is configured with. Only
-/// resolvable from inside the Docker network. To actually reach the same
-/// LiveKit instance from the host, use [`LIVEKIT_B_SFU_ADDR`] instead.
+/// The LIVEKIT_URL stack B's and stack C's jwt-service containers are
+/// configured with. Only resolvable from inside the Docker network. To
+/// actually reach the same LiveKit instance from the host, use
+/// [`LIVEKIT_B_SFU_ADDR`] instead.
 pub const LIVEKIT_B_URL: &str = "ws://livekit-b:7880";
 
 /// The host-published address of the same LiveKit instance [`LIVEKIT_B_URL`]
 /// points to from inside the Docker network.
 pub const LIVEKIT_B_SFU_ADDR: &str = "127.0.0.1:17891";
+
+// ── Stack C ──────────────────────────────────────────────────────────────────
+
+/// Stack C's Synapse client-server API, published to the host.
+pub const SYNAPSE_C_CS_API_URL: &str = "http://127.0.0.1:18010";
+
+/// The server name stack C's Synapse is configured with in
+/// docker/homeserver-c.yaml.
+pub const SYNAPSE_C_SERVER_NAME: &str = "synapse-c.e2e.test";
+
+/// Stack C's service under test, published to the host.
+pub const AUTH_SERVICE_C_URL: &str = "http://127.0.0.1:18082";
 
 // ── The shared stack ─────────────────────────────────────────────────────────
 

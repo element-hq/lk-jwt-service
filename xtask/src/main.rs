@@ -231,7 +231,11 @@ fn stack_down() -> Result<(), String> {
 }
 
 /// The server names the homeservers' TLS certificates are issued for.
-const HOMESERVER_NAMES: [&str; 2] = ["synapse-a.e2e.test", "synapse-b.e2e.test"];
+const HOMESERVER_NAMES: [&str; 3] = [
+    "synapse-a.e2e.test",
+    "synapse-b.e2e.test",
+    "synapse-c.e2e.test",
+];
 
 /// Regenerates the test CA and one TLS certificate per homeserver, replacing
 /// the files in `e2e-tests/docker/certs`.
@@ -321,6 +325,9 @@ fn components() -> Vec<Component> {
         served("synapse-b", e2e::SYNAPSE_B_CS_API_URL, "/health"),
         served("jwt-service-b", e2e::AUTH_SERVICE_B_URL, "/healthz"),
         sfu("livekit-b", e2e::LIVEKIT_B_SFU_ADDR),
+        served("synapse-c", e2e::SYNAPSE_C_CS_API_URL, "/health"),
+        served("jwt-service-c", e2e::AUTH_SERVICE_C_URL, "/healthz"),
+        // Stack C has no SFU of its own. Its service fronts livekit-b.
     ]
 }
 
