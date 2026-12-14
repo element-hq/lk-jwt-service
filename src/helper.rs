@@ -242,11 +242,19 @@ pub fn map_to_unstable_m_call_slot_id(slot_id: &str) -> &str {
 }
 
 /// Returns the deterministic LiveKit room alias for a given
-/// (Matrix room ID, MatrixRTC slot) pair.
-pub fn livekit_room_alias_for(matrix_room: &str, matrix_rtc_slot: &str) -> LiveKitRoomAlias {
+/// (Matrix room ID, MatrixRTC slot, local server name) tuple.
+///
+/// The local server name keeps the rooms of several service instances that
+/// share one SFU apart. See adr/2-per-server-rooms.md.
+pub fn livekit_room_alias_for(
+    matrix_room: &str,
+    matrix_rtc_slot: &str,
+    server_name: &str,
+) -> LiveKitRoomAlias {
     LiveKitRoomAlias(sha256_unpadded_base64(&marshal_strings(&[
         matrix_room,
         matrix_rtc_slot,
+        server_name,
     ])))
 }
 
@@ -1611,21 +1619,19 @@ mod tests {
 
     // ── livekit_room_alias_for ────────────────────────────────────────────────
 
-    /// Verifies against the test vector from the spec proposal to ensure
-    /// compliance with the expected hashing and encoding scheme.
-    /// https://github.com/hughns/matrix-spec-proposals/blob/hughns/matrixrtc-livekit/proposals/4195-matrixrtc-livekit.md#appendix-hash-derivation-test-vectors
+    /// Verifies the alias against a fixed vector.
     #[test]
     fn test_livekit_room_alias_for_test_vector() {
-        let id = livekit_room_alias_for("!roomid:example.com", "slot1234");
-        let want_id = "O8437W3+jmzMVjoIP3tNwbm+XxHQk2iKpOA7aqw3qSc";
+        let id = livekit_room_alias_for("!roomid:example.com", "slot1234", "example.com");
+        let want_id = "XeCRmJQsaj1ezP32NsgH3oYvGYHE2m+qh6ZLmkxEzeE";
         assert_eq!(id.0, want_id, "livekit_room_alias_for test vector mismatch");
     }
 
     /// Verifies that the same inputs always produce the same alias.
     #[test]
     fn test_livekit_room_alias_for_deterministic() {
-        let a1 = livekit_room_alias_for("!room:example.com", "m.call#ROOM");
-        let a2 = livekit_room_alias_for("!room:example.com", "m.call#ROOM");
+        let a1 = livekit_room_alias_for("!room:example.com", "m.call#ROOM", "example.com");
+        let a2 = livekit_room_alias_for("!room:example.com", "m.call#ROOM", "example.com");
         assert_eq!(a1, a2, "same inputs produced different aliases");
     }
 
@@ -1633,14 +1639,15 @@ mod tests {
     #[test]
     fn test_livekit_room_alias_for_sample_inputs_distinct() {
         let cases = [
-            ("!room1:example.com", "m.call#ROOM"),
-            ("!room2:example.com", "m.call#ROOM"),
-            ("!room1:example.com", "m.call#OTHER"),
-            ("", ""),
+            ("!room1:example.com", "m.call#ROOM", "example.com"),
+            ("!room2:example.com", "m.call#ROOM", "example.com"),
+            ("!room1:example.com", "m.call#OTHER", "example.com"),
+            ("!room1:example.com", "m.call#ROOM", "other.com"),
+            ("", "", ""),
         ];
-        let mut seen: HashMap<LiveKitRoomAlias, (&str, &str)> = HashMap::new();
+        let mut seen: HashMap<LiveKitRoomAlias, (&str, &str, &str)> = HashMap::new();
         for c in cases {
-            let alias = livekit_room_alias_for(c.0, c.1);
+            let alias = livekit_room_alias_for(c.0, c.1, c.2);
             if let Some(prev) = seen.get(&alias) {
                 panic!("collision: {c:?} and {prev:?} produced the same alias {alias}");
             }
@@ -1652,7 +1659,7 @@ mod tests {
     /// trailing '=').
     #[test]
     fn test_livekit_room_alias_for_format() {
-        let alias = livekit_room_alias_for("!room:example.com", "m.call#ROOM");
+        let alias = livekit_room_alias_for("!room:example.com", "m.call#ROOM", "example.com");
         assert!(!alias.0.is_empty(), "alias is empty");
         assert!(
             !alias.0.contains('='),
@@ -1665,8 +1672,8 @@ mod tests {
     fn test_livekit_room_alias_for_does_not_map_m_call_slot_ids() {
         let room = "!room:example.com";
         assert_ne!(
-            livekit_room_alias_for(room, M_CALL_ROOM_SLOT_ID_UNSTABLE),
-            livekit_room_alias_for(room, M_CALL_ROOM_SLOT_ID),
+            livekit_room_alias_for(room, M_CALL_ROOM_SLOT_ID_UNSTABLE, "example.com"),
+            livekit_room_alias_for(room, M_CALL_ROOM_SLOT_ID, "example.com"),
             "the room alias should be mapped by callers"
         );
     }

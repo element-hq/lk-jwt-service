@@ -15,8 +15,8 @@ the SFU:
 
 - A token is only issued after the [room membership](#room-membership) check
   and is valid for a single LiveKit room, whose name is derived from the
-  Matrix room and slot. Nobody can get a token for a Matrix room without being
-  joined to it.
+  Matrix room, the slot and your homeserver's server name. Nobody can get a token
+  for a Matrix room without being joined to it.
 - Only users whose token permits publishing can send media through your SFU.
   Unless [remote publishing](#remote-publishing) is enabled, these are only
   local users of your homeserver.

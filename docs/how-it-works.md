@@ -182,6 +182,11 @@ its own lk-jwt-service. They can share a single LiveKit SFU, however. LiveKit
 sends its webhook to every URL in `webhook.urls`, but signs them all with a
 single API key, so all services sharing the SFU must use that one key pair.
 
+Each service uses its own LiveKit rooms on the shared SFU. The room name is
+derived from the Matrix room, the slot and the service's `LIVEKIT_HS_SERVER_NAME`.
+A call that uses several of these services therefore spans several LiveKit rooms,
+just as if each service had its own SFU.
+
 ## Where this fits in the MatrixRTC rollout
 
 The MatrixRTC proposals have been accepted, and clients are moving from their

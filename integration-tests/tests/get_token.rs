@@ -466,7 +466,7 @@ async fn aborts_and_sends_when_connection_is_never_established() {
     expect_user_info_lookup(&hs, &user.openid_token);
 
     // The job should be persisted.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = legacy_livekit_identity(&user.user_id, "DEVICE", "member-1");
     expect_job_persisted(&redis, &room, &identity);
 
@@ -498,7 +498,7 @@ async fn connects_via_participant_lookup_when_already_present() {
     .await;
 
     // The participant is already on the SFU before the request even arrives.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = legacy_livekit_identity(&user.user_id, "DEVICE", "member-1");
     sfu.set_participant_present(&room, &identity);
 
@@ -568,7 +568,7 @@ async fn aborts_when_connection_is_aborted_before_being_established() {
     expect_user_info_lookup(&hs, &user.openid_token);
 
     // The job should be persisted.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = legacy_livekit_identity(&user.user_id, "DEVICE", "member-1");
     expect_job_persisted(&redis, &room, &identity);
 
@@ -617,7 +617,7 @@ async fn aborts_and_sends_when_connection_is_aborted_after_being_established() {
     assert_eq!(status, 200, "body: {body}");
 
     // The job should be persisted.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = legacy_livekit_identity(&user.user_id, "DEVICE", "member-1");
     expect_job_persisted(&redis, &room, &identity);
 
@@ -673,7 +673,7 @@ async fn aborts_and_sends_when_connection_is_disconnected() {
     assert_eq!(status, 200, "body: {body}");
 
     // The job should be persisted.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = legacy_livekit_identity(&user.user_id, "DEVICE", "member-1");
     expect_job_persisted(&redis, &room, &identity);
 
@@ -724,7 +724,7 @@ async fn aborts_and_sends_when_participant_goes_missing_undetected() {
     .await;
 
     // The participant is already on the SFU before the request arrives.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = legacy_livekit_identity(&user.user_id, "DEVICE", "member-1");
     sfu.set_participant_present(&room, &identity);
 
@@ -788,7 +788,7 @@ async fn restarts_the_delayed_event_repeatedly() {
     assert_eq!(status, 200, "body: {body}");
 
     // The job should be persisted.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = legacy_livekit_identity(&user.user_id, "DEVICE", "member-1");
     expect_job_persisted(&redis, &room, &identity);
 
@@ -852,7 +852,7 @@ async fn aborts_when_delayed_event_is_gone() {
     assert_eq!(status, 200, "body: {body}");
 
     // The job should be persisted.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = legacy_livekit_identity(&user.user_id, "DEVICE", "member-1");
     expect_job_persisted(&redis, &room, &identity);
 
@@ -907,7 +907,7 @@ async fn completes_when_delayed_event_already_sent() {
     assert_eq!(status, 200, "body: {body}");
 
     // The job should be persisted.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = legacy_livekit_identity(&user.user_id, "DEVICE", "member-1");
     expect_job_persisted(&redis, &room, &identity);
 
@@ -966,7 +966,7 @@ async fn job_replacement_only_affects_latest_job() {
     assert_eq!(status, 200, "body: {body}");
 
     // The job should be persisted.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = legacy_livekit_identity(&user.user_id, "DEVICE", "member-1");
     expect_job_persisted(&redis, &room, &identity);
 
@@ -1050,11 +1050,11 @@ async fn independent_jobs_do_not_cross_talk() {
     assert_eq!(status, 200, "body: {body}");
 
     // Both jobs should be persisted.
-    let alice_room = livekit_room_alias("!room-a:example.com", "m.call#");
+    let alice_room = livekit_room_alias("!room-a:example.com", "m.call#", hs.server_name());
     let alice_identity = legacy_livekit_identity(&alice.user_id, "DEVICE", "member-1");
     expect_job_persisted(&redis, &alice_room, &alice_identity);
 
-    let bob_room = livekit_room_alias("!room-b:example.com", "m.call#");
+    let bob_room = livekit_room_alias("!room-b:example.com", "m.call#", hs.server_name());
     let bob_identity = legacy_livekit_identity(&bob.user_id, "DEVICE", "member-1");
     expect_job_persisted(&redis, &bob_room, &bob_identity);
 
@@ -1136,7 +1136,7 @@ async fn job_survives_a_service_restart() {
     assert_eq!(status, 200, "body: {body}");
 
     // The job should be persisted.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = legacy_livekit_identity(&user.user_id, "DEVICE", "member-1");
     expect_job_persisted(&redis, &room, &identity);
 
@@ -1207,7 +1207,7 @@ async fn expired_jobs_are_purged_on_restart() {
     assert_eq!(status, 200, "body: {body}");
 
     // The job should be persisted.
-    let room = livekit_room_alias("!room:example.com", "m.call#");
+    let room = livekit_room_alias("!room:example.com", "m.call#", hs.server_name());
     let identity = legacy_livekit_identity(&user.user_id, "DEVICE", "member-1");
     expect_job_persisted(&redis, &room, &identity);
 
@@ -1316,7 +1316,7 @@ async fn m_call_room_slot_ids_share_a_room() {
     })
     .await;
 
-    let want_room = livekit_room_alias("!room:example.com", M_CALL_ROOM_SLOT_ID);
+    let want_room = livekit_room_alias("!room:example.com", M_CALL_ROOM_SLOT_ID, hs.server_name());
     for slot_id in [M_CALL_ROOM_SLOT_ID, M_CALL_ROOM_SLOT_ID_UNSTABLE] {
         // Post a valid /get_token request for the slot.
         let mut request = get_token_request(&hs, &user);
