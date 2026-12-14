@@ -223,7 +223,7 @@ pub const M_CALL_ROOM_SLOT_ID_UNSTABLE: &str = "m.call#ROOM";
 
 /// If the input is the unstable slot ID of room-wide `m.call` applications, maps it
 /// to the stable identifier. Otherwise, returns the input unchanged.
-pub fn map_to_stable_m_call_slot_id(slot_id: &str) -> &str {
+fn map_to_stable_m_call_slot_id(slot_id: &str) -> &str {
     if slot_id == M_CALL_ROOM_SLOT_ID_UNSTABLE {
         M_CALL_ROOM_SLOT_ID
     } else {
@@ -233,7 +233,7 @@ pub fn map_to_stable_m_call_slot_id(slot_id: &str) -> &str {
 
 /// If the input is the stable slot ID of room-wide `m.call` applications, maps it
 /// to the unstable identifier. Otherwise, returns the input unchanged.
-pub fn map_to_unstable_m_call_slot_id(slot_id: &str) -> &str {
+fn map_to_unstable_m_call_slot_id(slot_id: &str) -> &str {
     if slot_id == M_CALL_ROOM_SLOT_ID {
         M_CALL_ROOM_SLOT_ID_UNSTABLE
     } else {
@@ -246,6 +246,9 @@ pub fn map_to_unstable_m_call_slot_id(slot_id: &str) -> &str {
 ///
 /// The local server name keeps the rooms of several service instances that
 /// share one SFU apart. See adr/2-per-server-rooms.md.
+///
+/// The unstable slot ID of room-wide `m.call` applications is mapped to the
+/// stable identifier, so that both yield the same alias.
 pub fn livekit_room_alias_for(
     matrix_room: &str,
     matrix_rtc_slot: &str,
@@ -253,7 +256,7 @@ pub fn livekit_room_alias_for(
 ) -> LiveKitRoomAlias {
     LiveKitRoomAlias(sha256_unpadded_base64(&marshal_strings(&[
         matrix_room,
-        matrix_rtc_slot,
+        map_to_stable_m_call_slot_id(matrix_rtc_slot),
         server_name,
     ])))
 }
@@ -1667,15 +1670,30 @@ mod tests {
         );
     }
 
-    /// The alias is a plain hash. Mapping has to be applied by the caller.
+    /// The unstable room-wide `m.call` slot ID yields the same alias as the
+    /// stable one. No other slot ID is mapped.
     #[test]
-    fn test_livekit_room_alias_for_does_not_map_m_call_slot_ids() {
+    fn test_livekit_room_alias_for_maps_unstable_m_call_slot_id() {
         let room = "!room:example.com";
-        assert_ne!(
+        let stable = livekit_room_alias_for(room, M_CALL_ROOM_SLOT_ID, "example.com");
+        assert_eq!(
             livekit_room_alias_for(room, M_CALL_ROOM_SLOT_ID_UNSTABLE, "example.com"),
-            livekit_room_alias_for(room, M_CALL_ROOM_SLOT_ID, "example.com"),
-            "the room alias should be mapped by callers"
+            stable,
+            "the unstable slot ID was not mapped"
         );
+        for other in [
+            "m.call#Room",
+            "m.call#room ",
+            "m.call#ROOM#",
+            "m.other#ROOM",
+            "ROOM",
+        ] {
+            assert_ne!(
+                livekit_room_alias_for(room, other, "example.com"),
+                stable,
+                "{other:?} was mapped"
+            );
+        }
     }
 
     #[test]

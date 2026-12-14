@@ -35,8 +35,7 @@ use crate::helper::new_unique_id;
 use crate::helper::{
     CS_API_URL_CACHE_MAX_ENTRIES, CsApiUrl, CsApiUrlCache, Deps, FederationTokenError,
     JoinedSubject, LiveKitAuth, LiveKitIdentity, LiveKitRoomAlias, M_CALL_ROOM_SLOT_ID, UniqueId,
-    legacy_livekit_identity_for, livekit_identity_for, livekit_room_alias_for,
-    map_to_stable_m_call_slot_id, matrix_server_name,
+    legacy_livekit_identity_for, livekit_identity_for, livekit_room_alias_for, matrix_server_name,
 };
 #[cfg(feature = "appservice-ping-trigger")]
 use crate::requests::AppservicePingTriggerRequest;
@@ -1055,7 +1054,7 @@ impl Handler {
             legacy_livekit_identity_for(&matrix_id, &req.member.claimed_device_id, &req.member.id);
         let lk_room_alias = livekit_room_alias_for(
             &req.room_id,
-            map_to_stable_m_call_slot_id(&req.slot_id),
+            &req.slot_id,
             &self.app_service_config.hs_server_name,
         );
 
@@ -1140,7 +1139,7 @@ impl Handler {
             let lk_identity = livekit_identity_for(mxid_header, &req.member_id);
             let lk_room_alias = livekit_room_alias_for(
                 &req.room_id,
-                map_to_stable_m_call_slot_id(&req.slot_id),
+                &req.slot_id,
                 &self.app_service_config.hs_server_name,
             );
 
@@ -1231,7 +1230,7 @@ impl Handler {
         let lk_identity = livekit_identity_for(&req.user_id, &req.member_id);
         let lk_room_alias = livekit_room_alias_for(
             &req.room_id,
-            map_to_stable_m_call_slot_id(&req.slot_id),
+            &req.slot_id,
             &self.app_service_config.hs_server_name,
         );
 
@@ -1286,7 +1285,7 @@ impl Handler {
             legacy_livekit_identity_for(&matrix_id, &req.member.claimed_device_id, &req.member.id);
         let lk_room_alias = livekit_room_alias_for(
             &req.room_id,
-            map_to_stable_m_call_slot_id(&req.slot_id),
+            &req.slot_id,
             &self.app_service_config.hs_server_name,
         );
 
@@ -1329,7 +1328,7 @@ impl Handler {
         let lk_identity = livekit_identity_for(mxid_header, &req.member_id);
         let lk_room_alias = livekit_room_alias_for(
             &req.room_id,
-            map_to_stable_m_call_slot_id(&req.slot_id),
+            &req.slot_id,
             &self.app_service_config.hs_server_name,
         );
 
