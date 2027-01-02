@@ -2,7 +2,7 @@ networks:
   e2e:
 
 x-synapse-build: &synapse-build
-  image: matrixdotorg/synapse:v1.166.0
+  image: matrixdotorg/synapse:v1.167.1
 
 x-jwt-service-build: &jwt-service-build
   image: lk-jwt-e2e-jwt-service:latest
@@ -72,7 +72,7 @@ services:
           - synapse-c.e2e.test
 
   livekit-a:
-    image: livekit/livekit-server:v1.13.11
+    image: livekit/livekit-server:v1.14.1
     hostname: livekit-a
     command: --config /etc/livekit.yaml
     volumes:
@@ -84,7 +84,7 @@ services:
 
   # Shared by jwt-service-b and jwt-service-c.
   livekit-b:
-    image: livekit/livekit-server:v1.13.11
+    image: livekit/livekit-server:v1.14.1
     hostname: livekit-b
     command: --config /etc/livekit.yaml
     volumes:
